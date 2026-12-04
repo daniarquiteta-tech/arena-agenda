@@ -50,7 +50,7 @@ export default function Home() {
 
         <div className="grid gap-5 md:grid-cols-3">
           <Link
-            href="/protected"
+            href="/agenda"
             className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
           >
             <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
