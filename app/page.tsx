@@ -1,7 +1,6 @@
 import { AuthButton } from "@/components/auth-button";
 import Link from "next/link";
-
-export const dynamic = "force-dynamic";
+import { Suspense } from "react";
 
 export default function Home() {
   return (
@@ -21,7 +20,15 @@ export default function Home() {
             </div>
           </div>
 
-          <AuthButton />
+          <Suspense
+            fallback={
+              <div className="text-sm text-white/40">
+                Carregando...
+              </div>
+            }
+          >
+            <AuthButton />
+          </Suspense>
         </div>
       </header>
 
@@ -36,7 +43,8 @@ export default function Home() {
           </h2>
 
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/60">
-            Controle de horários, clientes e reservas do Arena Sport & Bar em um só lugar.
+            Controle de horários, clientes e reservas do Arena Sport & Bar em
+            um só lugar.
           </p>
         </div>
 
