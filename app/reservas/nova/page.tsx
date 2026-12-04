@@ -1,0 +1,204 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+
+import { createClient } from "@/lib/supabase/server";
+
+async function salvarReserva(formData: FormData) {
+  "use server";
+
+  const supabase = await createClient();
+
+  const cliente_id = Number(formData.get("cliente_id"));
+  const dia_semana = String(formData.get("dia_semana"));
+  const hora_inicio = String(formData.get("hora_inicio"));
+  const hora_fim = String(formData.get("hora_fim"));
+  const tipo = String(formData.get("tipo"));
+  const recorrente = formData.get("recorrente") === "on";
+
+  const { error } = await supabase.from("reservas").insert({
+    cliente_id,
+    dia_semana,
+    hora_inicio,
+    hora_fim,
+    tipo,
+    recorrente,
+    status: "reservado",
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  revalidatePath("/agenda");
+  redirect("/agenda");
+}
+
+export default async function NovaReservaPage() {
+  const supabase = await createClient();
+
+  const { data: authData } = await supabase.auth.getClaims();
+
+  if (!authData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data: clientes } = await supabase
+    .from("clientes")
+    .select("id, nome")
+    .order("nome", { ascending: true });
+
+  return (
+    <main className="min-h-screen bg-[#0b0b0b] text-white">
+      <header className="border-b border-white/10">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#f47b20]">
+              Arena Sport & Bar
+            </p>
+            <h1 className="mt-1 text-xl font-black">Nova reserva</h1>
+          </div>
+
+          <Link
+            href="/"
+            className="rounded-lg border border-white/10 px-4 py-2 text-sm transition hover:border-[#f47b20]/60"
+          >
+            ← Início
+          </Link>
+        </div>
+      </header>
+
+      <section className="mx-auto max-w-4xl px-6 py-12">
+        <div className="mb-8">
+          <h2 className="text-3xl font-black sm:text-4xl">
+            Cadastrar reserva
+          </h2>
+          <p className="mt-2 text-white/50">
+            Preencha os dados abaixo para incluir um novo horário na agenda.
+          </p>
+        </div>
+
+        <form
+          action={salvarReserva}
+          className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
+        >
+          <div>
+            <label className="mb-2 block text-sm font-semibold">
+              Cliente
+            </label>
+
+            <select
+              name="cliente_id"
+              required
+              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+            >
+              <option value="">Selecione o cliente</option>
+
+              {clientes?.map((cliente) => (
+                <option key={cliente.id} value={cliente.id}>
+                  {cliente.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-semibold">
+              Dia da semana
+            </label>
+
+            <select
+              name="dia_semana"
+              required
+              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+            >
+              <option value="">Selecione o dia</option>
+              <option value="segunda">Segunda-feira</option>
+              <option value="terca">Terça-feira</option>
+              <option value="quarta">Quarta-feira</option>
+              <option value="quinta">Quinta-feira</option>
+              <option value="sexta">Sexta-feira</option>
+              <option value="sabado">Sábado</option>
+            </select>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-sm font-semibold">
+                Horário inicial
+              </label>
+
+              <input
+                type="time"
+                name="hora_inicio"
+                required
+                className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold">
+                Horário final
+              </label>
+
+              <input
+                type="time"
+                name="hora_fim"
+                required
+                className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-semibold">
+              Tipo
+            </label>
+
+            <select
+              name="tipo"
+              required
+              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+            >
+              <option value="a_definir">A definir</option>
+              <option value="diaria">Diária</option>
+              <option value="escolinha">Escolinha</option>
+              <option value="evento">Evento</option>
+            </select>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-4">
+            <input
+              type="checkbox"
+              name="recorrente"
+              className="h-5 w-5 accent-[#f47b20]"
+            />
+
+            <div>
+              <p className="font-semibold">Horário fixo</p>
+              <p className="text-sm text-white/40">
+                Marque se essa reserva se repete semanalmente.
+              </p>
+            </div>
+          </label>
+
+          <div className="flex flex-col gap-3 pt-3 sm:flex-row">
+            <button
+              type="submit"
+              className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
+            >
+              Salvar reserva
+            </button>
+
+            <Link
+              href="/agenda"
+              className="rounded-xl border border-white/10 px-6 py-3 text-center font-semibold text-white/70 transition hover:border-white/30"
+            >
+              Cancelar
+            </Link>
+          </div>
+        </form>
+      </section>
+    </main>
+  );
+}
