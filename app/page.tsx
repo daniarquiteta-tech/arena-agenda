@@ -1,58 +1,104 @@
-import { DeployButton } from "@/components/deploy-button";
-import { EnvVarWarning } from "@/components/env-var-warning";
 import { AuthButton } from "@/components/auth-button";
-import { Hero } from "@/components/hero";
-import { ThemeSwitcher } from "@/components/theme-switcher";
-import { ConnectSupabaseSteps } from "@/components/tutorial/connect-supabase-steps";
-import { SignUpUserSteps } from "@/components/tutorial/sign-up-user-steps";
-import { hasEnvVars } from "@/lib/utils";
 import Link from "next/link";
-import { Suspense } from "react";
 
 export default function Home() {
   return (
-    <main className="min-h-screen flex flex-col items-center">
-      <div className="flex-1 w-full flex flex-col gap-20 items-center">
-        <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
-          <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
-            <div className="flex gap-5 items-center font-semibold">
-              <Link href={"/"}>Next.js Supabase Starter</Link>
-              <div className="flex items-center gap-2">
-                <DeployButton />
-              </div>
+    <main className="min-h-screen bg-[#0b0b0b] text-white">
+      {/* TOPO */}
+      <header className="border-b border-white/10">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f47b20] text-xl font-black text-black">
+              A
             </div>
-            {!hasEnvVars ? (
-              <EnvVarWarning />
-            ) : (
-              <Suspense>
-                <AuthButton />
-              </Suspense>
-            )}
+
+            <div>
+              <h1 className="text-lg font-bold leading-tight">ARENA</h1>
+              <p className="text-xs tracking-[0.2em] text-[#f47b20]">
+                SPORT & BAR
+              </p>
+            </div>
           </div>
-        </nav>
-        <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
-          <Hero />
-          <main className="flex-1 flex flex-col gap-6 px-4">
-            <h2 className="font-medium text-xl mb-4">Next steps</h2>
-            {hasEnvVars ? <SignUpUserSteps /> : <ConnectSupabaseSteps />}
-          </main>
+
+          <AuthButton />
+        </div>
+      </header>
+
+      {/* CONTEÚDO */}
+      <section className="mx-auto max-w-7xl px-6 py-16">
+        <div className="mb-14">
+          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.25em] text-[#f47b20]">
+            Gestão Arena
+          </p>
+
+          <h2 className="max-w-3xl text-4xl font-black tracking-tight sm:text-5xl">
+            Arena Agenda
+          </h2>
+
+          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/60">
+            Controle de horários, clientes e reservas do Arena Sport & Bar em
+            um só lugar.
+          </p>
         </div>
 
-        <footer className="w-full flex items-center justify-center border-t mx-auto text-center text-xs gap-8 py-16">
-          <p>
-            Powered by{" "}
-            <a
-              href="https://supabase.com/?utm_source=create-next-app&utm_medium=template&utm_term=nextjs"
-              target="_blank"
-              className="font-bold hover:underline"
-              rel="noreferrer"
-            >
-              Supabase
-            </a>
+        {/* CARDS */}
+        <div className="grid gap-5 md:grid-cols-3">
+          <Link
+            href="/protected"
+            className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+          >
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
+              📅
+            </div>
+
+            <h3 className="text-xl font-bold">Agenda semanal</h3>
+            <p className="mt-2 text-sm leading-relaxed text-white/50">
+              Visualize os horários ocupados e disponíveis durante a semana.
+            </p>
+
+            <p className="mt-8 text-sm font-semibold text-[#f47b20]">
+              Abrir agenda →
+            </p>
+          </Link>
+
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
+              👥
+            </div>
+
+            <h3 className="text-xl font-bold">Clientes</h3>
+            <p className="mt-2 text-sm leading-relaxed text-white/50">
+              Consulte equipes, responsáveis, contatos e observações.
+            </p>
+
+            <p className="mt-8 text-sm font-semibold text-white/30">
+              Em breve
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
+              ⚽
+            </div>
+
+            <h3 className="text-xl font-bold">Nova reserva</h3>
+            <p className="mt-2 text-sm leading-relaxed text-white/50">
+              Cadastre reservas, horários recorrentes, pagamentos e valores.
+            </p>
+
+            <p className="mt-8 text-sm font-semibold text-white/30">
+              Em breve
+            </p>
+          </div>
+        </div>
+
+        {/* RODAPÉ */}
+        <div className="mt-16 border-t border-white/10 pt-6">
+          <p className="text-sm text-white/30">
+            Arena Sport & Bar · Cruzeiro do Sul — AC
           </p>
-          <ThemeSwitcher />
-        </footer>
-      </div>
+        </div>
+      </section>
     </main>
   );
 }
