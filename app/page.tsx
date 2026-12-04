@@ -84,7 +84,10 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+          <Link
+            href="/reservas/nova"
+            className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+          >
             <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
               ⚽
             </div>
@@ -95,10 +98,10 @@ export default function Home() {
               Cadastre reservas, horários recorrentes, pagamentos e valores.
             </p>
 
-            <p className="mt-8 text-sm font-semibold text-white/30">
-              Em breve
+            <p className="mt-8 text-sm font-semibold text-[#f47b20]">
+              Cadastrar reserva →
             </p>
-          </div>
+          </Link>
         </div>
 
         <div className="mt-16 border-t border-white/10 pt-6">
