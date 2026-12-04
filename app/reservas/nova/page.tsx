@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,20 +35,159 @@ async function salvarReserva(formData: FormData) {
   redirect("/agenda");
 }
 
-export default async function NovaReservaPage() {
+async function FormularioNovaReserva() {
   const supabase = await createClient();
 
-  const { data: authData } = await supabase.auth.getClaims();
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
 
-  if (!authData?.claims) {
+  if (authError || !authData?.claims) {
     redirect("/auth/login");
   }
 
-  const { data: clientes } = await supabase
+  const { data: clientes, error } = await supabase
     .from("clientes")
     .select("id, nome")
     .order("nome", { ascending: true });
 
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
+        <p className="font-semibold text-red-300">
+          Não foi possível carregar os clientes.
+        </p>
+        <p className="mt-2 text-sm text-red-200/60">
+          {error.message}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      action={salvarReserva}
+      className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
+    >
+      <div>
+        <label className="mb-2 block text-sm font-semibold">
+          Cliente
+        </label>
+
+        <select
+          name="cliente_id"
+          required
+          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+        >
+          <option value="">Selecione o cliente</option>
+
+          {clientes?.map((cliente) => (
+            <option key={cliente.id} value={cliente.id}>
+              {cliente.nome}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm font-semibold">
+          Dia da semana
+        </label>
+
+        <select
+          name="dia_semana"
+          required
+          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+        >
+          <option value="">Selecione o dia</option>
+          <option value="segunda">Segunda-feira</option>
+          <option value="terca">Terça-feira</option>
+          <option value="quarta">Quarta-feira</option>
+          <option value="quinta">Quinta-feira</option>
+          <option value="sexta">Sexta-feira</option>
+          <option value="sabado">Sábado</option>
+        </select>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label className="mb-2 block text-sm font-semibold">
+            Horário inicial
+          </label>
+
+          <input
+            type="time"
+            name="hora_inicio"
+            required
+            className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+          />
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-semibold">
+            Horário final
+          </label>
+
+          <input
+            type="time"
+            name="hora_fim"
+            required
+            className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm font-semibold">
+          Tipo
+        </label>
+
+        <select
+          name="tipo"
+          required
+          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+        >
+          <option value="a_definir">A definir</option>
+          <option value="diaria">Diária</option>
+          <option value="escolinha">Escolinha</option>
+          <option value="evento">Evento</option>
+        </select>
+      </div>
+
+      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-4">
+        <input
+          type="checkbox"
+          name="recorrente"
+          className="h-5 w-5 accent-[#f47b20]"
+        />
+
+        <div>
+          <p className="font-semibold">Horário fixo</p>
+          <p className="text-sm text-white/40">
+            Marque se essa reserva se repete semanalmente.
+          </p>
+        </div>
+      </label>
+
+      <div className="flex flex-col gap-3 pt-3 sm:flex-row">
+        <button
+          type="submit"
+          className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
+        >
+          Salvar reserva
+        </button>
+
+        <Link
+          href="/agenda"
+          className="rounded-xl border border-white/10 px-6 py-3 text-center font-semibold text-white/70 transition hover:border-white/30"
+        >
+          Cancelar
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+export default function NovaReservaPage() {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
       <header className="border-b border-white/10">
@@ -56,7 +196,9 @@ export default async function NovaReservaPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#f47b20]">
               Arena Sport & Bar
             </p>
-            <h1 className="mt-1 text-xl font-black">Nova reserva</h1>
+            <h1 className="mt-1 text-xl font-black">
+              Nova reserva
+            </h1>
           </div>
 
           <Link
@@ -78,126 +220,15 @@ export default async function NovaReservaPage() {
           </p>
         </div>
 
-        <form
-          action={salvarReserva}
-          className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
+        <Suspense
+          fallback={
+            <div className="py-20 text-center text-white/40">
+              Carregando formulário...
+            </div>
+          }
         >
-          <div>
-            <label className="mb-2 block text-sm font-semibold">
-              Cliente
-            </label>
-
-            <select
-              name="cliente_id"
-              required
-              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-            >
-              <option value="">Selecione o cliente</option>
-
-              {clientes?.map((cliente) => (
-                <option key={cliente.id} value={cliente.id}>
-                  {cliente.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-semibold">
-              Dia da semana
-            </label>
-
-            <select
-              name="dia_semana"
-              required
-              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-            >
-              <option value="">Selecione o dia</option>
-              <option value="segunda">Segunda-feira</option>
-              <option value="terca">Terça-feira</option>
-              <option value="quarta">Quarta-feira</option>
-              <option value="quinta">Quinta-feira</option>
-              <option value="sexta">Sexta-feira</option>
-              <option value="sabado">Sábado</option>
-            </select>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label className="mb-2 block text-sm font-semibold">
-                Horário inicial
-              </label>
-
-              <input
-                type="time"
-                name="hora_inicio"
-                required
-                className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm font-semibold">
-                Horário final
-              </label>
-
-              <input
-                type="time"
-                name="hora_fim"
-                required
-                className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-semibold">
-              Tipo
-            </label>
-
-            <select
-              name="tipo"
-              required
-              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-            >
-              <option value="a_definir">A definir</option>
-              <option value="diaria">Diária</option>
-              <option value="escolinha">Escolinha</option>
-              <option value="evento">Evento</option>
-            </select>
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-4">
-            <input
-              type="checkbox"
-              name="recorrente"
-              className="h-5 w-5 accent-[#f47b20]"
-            />
-
-            <div>
-              <p className="font-semibold">Horário fixo</p>
-              <p className="text-sm text-white/40">
-                Marque se essa reserva se repete semanalmente.
-              </p>
-            </div>
-          </label>
-
-          <div className="flex flex-col gap-3 pt-3 sm:flex-row">
-            <button
-              type="submit"
-              className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
-            >
-              Salvar reserva
-            </button>
-
-            <Link
-              href="/agenda"
-              className="rounded-xl border border-white/10 px-6 py-3 text-center font-semibold text-white/70 transition hover:border-white/30"
-            >
-              Cancelar
-            </Link>
-          </div>
-        </form>
+          <FormularioNovaReserva />
+        </Suspense>
       </section>
     </main>
   );
