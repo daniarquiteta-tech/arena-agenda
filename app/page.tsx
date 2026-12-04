@@ -1,10 +1,11 @@
 import { AuthButton } from "@/components/auth-button";
 import Link from "next/link";
 
+export const dynamic = "force-dynamic";
+
 export default function Home() {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
-      {/* TOPO */}
       <header className="border-b border-white/10">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
           <div className="flex items-center gap-3">
@@ -24,7 +25,6 @@ export default function Home() {
         </div>
       </header>
 
-      {/* CONTEÚDO */}
       <section className="mx-auto max-w-7xl px-6 py-16">
         <div className="mb-14">
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.25em] text-[#f47b20]">
@@ -36,12 +36,10 @@ export default function Home() {
           </h2>
 
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/60">
-            Controle de horários, clientes e reservas do Arena Sport & Bar em
-            um só lugar.
+            Controle de horários, clientes e reservas do Arena Sport & Bar em um só lugar.
           </p>
         </div>
 
-        {/* CARDS */}
         <div className="grid gap-5 md:grid-cols-3">
           <Link
             href="/protected"
@@ -52,6 +50,7 @@ export default function Home() {
             </div>
 
             <h3 className="text-xl font-bold">Agenda semanal</h3>
+
             <p className="mt-2 text-sm leading-relaxed text-white/50">
               Visualize os horários ocupados e disponíveis durante a semana.
             </p>
@@ -67,6 +66,7 @@ export default function Home() {
             </div>
 
             <h3 className="text-xl font-bold">Clientes</h3>
+
             <p className="mt-2 text-sm leading-relaxed text-white/50">
               Consulte equipes, responsáveis, contatos e observações.
             </p>
@@ -82,6 +82,7 @@ export default function Home() {
             </div>
 
             <h3 className="text-xl font-bold">Nova reserva</h3>
+
             <p className="mt-2 text-sm leading-relaxed text-white/50">
               Cadastre reservas, horários recorrentes, pagamentos e valores.
             </p>
@@ -92,7 +93,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* RODAPÉ */}
         <div className="mt-16 border-t border-white/10 pt-6">
           <p className="text-sm text-white/30">
             Arena Sport & Bar · Cruzeiro do Sul — AC
