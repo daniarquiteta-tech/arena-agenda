@@ -68,7 +68,10 @@ export default function Home() {
             </p>
           </Link>
 
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+          <Link
+            href="/clientes"
+            className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+          >
             <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
               👥
             </div>
@@ -79,10 +82,10 @@ export default function Home() {
               Consulte equipes, responsáveis, contatos e observações.
             </p>
 
-            <p className="mt-8 text-sm font-semibold text-white/30">
-              Em breve
+            <p className="mt-8 text-sm font-semibold text-[#f47b20]">
+              Ver clientes →
             </p>
-          </div>
+          </Link>
 
           <Link
             href="/reservas/nova"
