@@ -12,6 +12,8 @@ async function atualizarCliente(formData: FormData) {
 
   const id = Number(formData.get("id"));
   const nome = String(formData.get("nome") ?? "").trim();
+  const telefone = String(formData.get("telefone") ?? "").trim();
+  const observacoes = String(formData.get("observacoes") ?? "").trim();
 
   if (!nome) {
     throw new Error("Informe o nome do cliente.");
@@ -21,6 +23,8 @@ async function atualizarCliente(formData: FormData) {
     .from("clientes")
     .update({
       nome,
+      telefone: telefone || null,
+      observacoes: observacoes || null,
     })
     .eq("id", id);
 
@@ -53,7 +57,7 @@ async function FormularioEditarCliente({
 
   const { data: cliente, error } = await supabase
     .from("clientes")
-    .select("id, nome")
+    .select("id, nome, telefone, observacoes")
     .eq("id", Number(id))
     .single();
 
@@ -77,7 +81,7 @@ async function FormularioEditarCliente({
   return (
     <form
       action={atualizarCliente}
-      className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
+      className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
     >
       <input type="hidden" name="id" value={cliente.id} />
 
@@ -103,7 +107,52 @@ async function FormularioEditarCliente({
         </p>
       </div>
 
-      <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+      <div>
+        <label
+          htmlFor="telefone"
+          className="mb-2 block text-sm font-semibold"
+        >
+          Telefone / WhatsApp
+        </label>
+
+        <input
+          id="telefone"
+          name="telefone"
+          type="text"
+          inputMode="tel"
+          defaultValue={cliente.telefone ?? ""}
+          placeholder="Ex.: (68) 99999-9999"
+          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none transition placeholder:text-white/20 focus:border-[#f47b20]"
+        />
+
+        <p className="mt-2 text-sm text-white/40">
+          Campo opcional.
+        </p>
+      </div>
+
+      <div>
+        <label
+          htmlFor="observacoes"
+          className="mb-2 block text-sm font-semibold"
+        >
+          Observações
+        </label>
+
+        <textarea
+          id="observacoes"
+          name="observacoes"
+          rows={4}
+          defaultValue={cliente.observacoes ?? ""}
+          placeholder="Ex.: responsável pela equipe, preferência de horário, informações de pagamento..."
+          className="w-full resize-none rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none transition placeholder:text-white/20 focus:border-[#f47b20]"
+        />
+
+        <p className="mt-2 text-sm text-white/40">
+          Use apenas quando houver alguma informação útil para a equipe.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-3 pt-3 sm:flex-row">
         <button
           type="submit"
           className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
@@ -157,7 +206,7 @@ export default function EditarClientePage({
           </h2>
 
           <p className="mt-2 text-white/50">
-            Atualize o nome cadastrado no sistema.
+            Atualize os dados cadastrados no sistema.
           </p>
         </div>
 
