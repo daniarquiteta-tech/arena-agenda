@@ -38,6 +38,28 @@ async function atualizarReserva(formData: FormData) {
   redirect("/agenda");
 }
 
+async function cancelarReserva(formData: FormData) {
+  "use server";
+
+  const supabase = await createClient();
+
+  const id = Number(formData.get("id"));
+
+  const { error } = await supabase
+    .from("reservas")
+    .update({
+      status: "cancelado",
+    })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  revalidatePath("/agenda");
+  redirect("/agenda");
+}
+
 async function FormularioEditarReserva({
   params,
 }: {
@@ -57,7 +79,7 @@ async function FormularioEditarReserva({
   const { data: reserva, error: reservaError } = await supabase
     .from("reservas")
     .select(
-      "id, cliente_id, dia_semana, hora_inicio, hora_fim, tipo, recorrente"
+      "id, cliente_id, dia_semana, hora_inicio, hora_fim, tipo, recorrente, status"
     )
     .eq("id", Number(id))
     .single();
@@ -95,131 +117,154 @@ async function FormularioEditarReserva({
   }
 
   return (
-    <form
-      action={atualizarReserva}
-      className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
-    >
-      <input type="hidden" name="id" value={reserva.id} />
+    <div className="space-y-6">
+      <form
+        action={atualizarReserva}
+        className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
+      >
+        <input type="hidden" name="id" value={reserva.id} />
 
-      <div>
-        <label className="mb-2 block text-sm font-semibold">
-          Cliente
-        </label>
-
-        <select
-          name="cliente_id"
-          required
-          defaultValue={String(reserva.cliente_id)}
-          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-        >
-          {clientes?.map((cliente) => (
-            <option key={cliente.id} value={cliente.id}>
-              {cliente.nome}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className="mb-2 block text-sm font-semibold">
-          Dia da semana
-        </label>
-
-        <select
-          name="dia_semana"
-          required
-          defaultValue={reserva.dia_semana}
-          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-        >
-          <option value="segunda">Segunda-feira</option>
-          <option value="terca">Terça-feira</option>
-          <option value="quarta">Quarta-feira</option>
-          <option value="quinta">Quinta-feira</option>
-          <option value="sexta">Sexta-feira</option>
-          <option value="sabado">Sábado</option>
-        </select>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label className="mb-2 block text-sm font-semibold">
-            Horário inicial
+            Cliente
           </label>
 
-          <input
-            type="time"
-            name="hora_inicio"
+          <select
+            name="cliente_id"
             required
-            defaultValue={reserva.hora_inicio?.slice(0, 5)}
+            defaultValue={String(reserva.cliente_id)}
             className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-          />
+          >
+            {clientes?.map((cliente) => (
+              <option key={cliente.id} value={cliente.id}>
+                {cliente.nome}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>
           <label className="mb-2 block text-sm font-semibold">
-            Horário final
+            Dia da semana
           </label>
 
-          <input
-            type="time"
-            name="hora_fim"
+          <select
+            name="dia_semana"
             required
-            defaultValue={reserva.hora_fim?.slice(0, 5)}
+            defaultValue={reserva.dia_semana}
             className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-          />
+          >
+            <option value="segunda">Segunda-feira</option>
+            <option value="terca">Terça-feira</option>
+            <option value="quarta">Quarta-feira</option>
+            <option value="quinta">Quinta-feira</option>
+            <option value="sexta">Sexta-feira</option>
+            <option value="sabado">Sábado</option>
+          </select>
         </div>
-      </div>
 
-      <div>
-        <label className="mb-2 block text-sm font-semibold">
-          Tipo
-        </label>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label className="mb-2 block text-sm font-semibold">
+              Horário inicial
+            </label>
 
-        <select
-          name="tipo"
-          required
-          defaultValue={reserva.tipo ?? "a_definir"}
-          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
-        >
-          <option value="a_definir">A definir</option>
-          <option value="diaria">Diária</option>
-          <option value="escolinha">Escolinha</option>
-          <option value="evento">Evento</option>
-        </select>
-      </div>
+            <input
+              type="time"
+              name="hora_inicio"
+              required
+              defaultValue={reserva.hora_inicio?.slice(0, 5)}
+              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+            />
+          </div>
 
-      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-4">
-        <input
-          type="checkbox"
-          name="recorrente"
-          defaultChecked={Boolean(reserva.recorrente)}
-          className="h-5 w-5 accent-[#f47b20]"
-        />
+          <div>
+            <label className="mb-2 block text-sm font-semibold">
+              Horário final
+            </label>
+
+            <input
+              type="time"
+              name="hora_fim"
+              required
+              defaultValue={reserva.hora_fim?.slice(0, 5)}
+              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+            />
+          </div>
+        </div>
 
         <div>
-          <p className="font-semibold">Horário fixo</p>
-          <p className="text-sm text-white/40">
-            Marque se essa reserva se repete semanalmente.
-          </p>
+          <label className="mb-2 block text-sm font-semibold">
+            Tipo
+          </label>
+
+          <select
+            name="tipo"
+            required
+            defaultValue={reserva.tipo ?? "a_definir"}
+            className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+          >
+            <option value="a_definir">A definir</option>
+            <option value="diaria">Diária</option>
+            <option value="escolinha">Escolinha</option>
+            <option value="evento">Evento</option>
+          </select>
         </div>
-      </label>
 
-      <div className="flex flex-col gap-3 pt-3 sm:flex-row">
-        <button
-          type="submit"
-          className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
-        >
-          Salvar alterações
-        </button>
+        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-4">
+          <input
+            type="checkbox"
+            name="recorrente"
+            defaultChecked={Boolean(reserva.recorrente)}
+            className="h-5 w-5 accent-[#f47b20]"
+          />
 
-        <Link
-          href="/agenda"
-          className="rounded-xl border border-white/10 px-6 py-3 text-center font-semibold text-white/70 transition hover:border-white/30"
-        >
-          Cancelar
-        </Link>
+          <div>
+            <p className="font-semibold">Horário fixo</p>
+            <p className="text-sm text-white/40">
+              Marque se essa reserva se repete semanalmente.
+            </p>
+          </div>
+        </label>
+
+        <div className="flex flex-col gap-3 pt-3 sm:flex-row">
+          <button
+            type="submit"
+            className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
+          >
+            Salvar alterações
+          </button>
+
+          <Link
+            href="/agenda"
+            className="rounded-xl border border-white/10 px-6 py-3 text-center font-semibold text-white/70 transition hover:border-white/30"
+          >
+            Voltar
+          </Link>
+        </div>
+      </form>
+
+      <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.04] p-6">
+        <h3 className="font-bold text-white">
+          Cancelar esta reserva
+        </h3>
+
+        <p className="mt-1 text-sm text-white/40">
+          A reserva deixará de aparecer na agenda, mas permanecerá registrada no sistema.
+        </p>
+
+        <form action={cancelarReserva} className="mt-5">
+          <input type="hidden" name="id" value={reserva.id} />
+
+          <button
+            type="submit"
+            className="rounded-xl border border-red-500/40 px-5 py-3 text-sm font-bold text-red-300 transition hover:bg-red-500/10"
+          >
+            Cancelar reserva
+          </button>
+        </form>
       </div>
-    </form>
+    </div>
   );
 }
 
