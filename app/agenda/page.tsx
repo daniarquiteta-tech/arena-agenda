@@ -32,17 +32,37 @@ type Reserva = {
 };
 
 function nomeCliente(reserva: Reserva) {
+  if (!reserva.clientes) return "Cliente não informado";
+
   if (Array.isArray(reserva.clientes)) {
-    return reserva.clientes[0]?.nome ?? "Cliente";
+    return reserva.clientes[0]?.nome ?? "Cliente não informado";
   }
 
-  return reserva.clientes?.nome ?? "Cliente";
+  return reserva.clientes.nome;
 }
 
-async function AgendaData() {
+function formatarHora(hora: string) {
+  return hora?.slice(0, 5);
+}
+
+function formatarTipo(tipo: string | null) {
+  if (!tipo) return "A definir";
+
+  const tipos: Record<string, string> = {
+    a_definir: "A definir",
+    diaria: "Diária",
+    escolinha: "Escolinha",
+    evento: "Evento",
+  };
+
+  return tipos[tipo] ?? tipo;
+}
+
+async function Agenda() {
   const supabase = await createClient();
 
-  const { data: authData, error: authError } = await supabase.auth.getClaims();
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
 
   if (authError || !authData?.claims) {
     redirect("/auth/login");
@@ -69,9 +89,11 @@ async function AgendaData() {
     return (
       <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
         <p className="font-semibold text-red-300">
-          Não foi possível carregar as reservas.
+          Não foi possível carregar a agenda.
         </p>
-        <p className="mt-2 text-sm text-red-200/60">{error.message}</p>
+        <p className="mt-2 text-sm text-red-200/60">
+          {error.message}
+        </p>
       </div>
     );
   }
@@ -79,7 +101,7 @@ async function AgendaData() {
   const reservas = (data ?? []) as Reserva[];
 
   return (
-    <div className="grid gap-4 xl:grid-cols-6 lg:grid-cols-3 md:grid-cols-2">
+    <div className="grid gap-6 lg:grid-cols-2">
       {dias.map((dia) => {
         const reservasDoDia = reservas.filter(
           (reserva) => reserva.dia_semana === dia.chave
@@ -90,45 +112,54 @@ async function AgendaData() {
             key={dia.chave}
             className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04]"
           >
-            <div className="border-b border-white/10 bg-[#f47b20] px-4 py-4">
-              <h2 className="font-black uppercase tracking-wide text-black">
+            <div className="bg-[#f47b20] px-6 py-5">
+              <h2 className="text-lg font-black uppercase text-black">
                 {dia.nome}
               </h2>
             </div>
 
-            <div className="space-y-3 p-3">
+            <div className="space-y-4 p-4">
               {reservasDoDia.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/10 px-3 py-6 text-center">
-                  <p className="text-sm text-white/30">Sem reservas</p>
+                <div className="rounded-xl border border-dashed border-white/10 px-5 py-8 text-center text-sm text-white/30">
+                  Sem reservas
                 </div>
               ) : (
                 reservasDoDia.map((reserva) => (
                   <div
                     key={reserva.id}
-                    className="rounded-xl border border-white/10 bg-black/30 p-4"
+                    className="rounded-xl border border-white/10 bg-[#0f0f0f] p-5"
                   >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#f47b20]">
-                        {reserva.hora_inicio.slice(0, 5)} –{" "}
-                        {reserva.hora_fim.slice(0, 5)}
-                      </span>
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-lg font-bold text-[#f47b20]">
+                          {formatarHora(reserva.hora_inicio)} –{" "}
+                          {formatarHora(reserva.hora_fim)}
+                        </p>
 
-                      {reserva.recorrente && (
-                        <span className="rounded-full bg-white/10 px-2 py-1 text-[10px] uppercase tracking-wide text-white/50">
-                          Fixo
-                        </span>
-                      )}
+                        <p className="mt-3 text-lg font-bold text-white">
+                          {nomeCliente(reserva)}
+                        </p>
+
+                        <p className="mt-1 text-sm text-white/40">
+                          {formatarTipo(reserva.tipo)}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-3">
+                        {reserva.recorrente && (
+                          <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/50">
+                            FIXO
+                          </span>
+                        )}
+
+                        <Link
+                          href={`/reservas/${reserva.id}/editar`}
+                          className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
+                        >
+                          Editar
+                        </Link>
+                      </div>
                     </div>
-
-                    <p className="font-semibold text-white">
-                      {nomeCliente(reserva)}
-                    </p>
-
-                    {reserva.tipo && (
-                      <p className="mt-1 text-xs capitalize text-white/40">
-                        {reserva.tipo.replaceAll("_", " ")}
-                      </p>
-                    )}
                   </div>
                 ))
               )}
@@ -144,12 +175,15 @@ export default function AgendaPage() {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
       <header className="border-b border-white/10">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-5">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#f47b20]">
               Arena Sport & Bar
             </p>
-            <h1 className="mt-1 text-xl font-black">Agenda semanal</h1>
+
+            <h1 className="mt-1 text-xl font-black">
+              Agenda semanal
+            </h1>
           </div>
 
           <Link
@@ -161,12 +195,13 @@ export default function AgendaPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-[1600px] px-6 py-10">
-        <div className="mb-8">
-          <h2 className="text-3xl font-black sm:text-4xl">
+      <section className="mx-auto max-w-7xl px-6 py-12">
+        <div className="mb-10">
+          <h2 className="text-4xl font-black sm:text-5xl">
             Horários da semana
           </h2>
-          <p className="mt-2 text-white/50">
+
+          <p className="mt-3 text-lg text-white/50">
             Reservas fixas e agendamentos cadastrados no Arena.
           </p>
         </div>
@@ -178,9 +213,9 @@ export default function AgendaPage() {
             </div>
           }
         >
-          <AgendaData />
+          <Agenda />
         </Suspense>
-      </div>
+      </section>
     </main>
   );
 }
