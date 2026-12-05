@@ -103,9 +103,12 @@ export default function ClientesPage() {
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/10 px-4 py-3 text-sm text-white/40">
-            Novo cliente em breve
-          </div>
+          <Link
+            href="/clientes/novo"
+            className="rounded-xl bg-[#f47b20] px-5 py-3 text-center text-sm font-bold text-black transition hover:opacity-90"
+          >
+            + Novo cliente
+          </Link>
         </div>
 
         <Suspense
