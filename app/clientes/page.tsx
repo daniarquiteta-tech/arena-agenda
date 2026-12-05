@@ -4,6 +4,11 @@ import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
 
+type Cliente = {
+  id: number;
+  nome: string;
+};
+
 async function ListaClientes() {
   const supabase = await createClient();
 
@@ -33,36 +38,49 @@ async function ListaClientes() {
     );
   }
 
+  const lista = (clientes ?? []) as Cliente[];
+
+  if (lista.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-white/10 p-12 text-center">
+        <p className="font-semibold text-white/60">
+          Nenhum cliente cadastrado.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {clientes?.map((cliente) => (
+    <div className="grid gap-4 md:grid-cols-2">
+      {lista.map((cliente) => (
         <div
           key={cliente.id}
-          className="rounded-2xl border border-white/10 bg-white/[0.04] p-5"
+          className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-6"
         >
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f47b20] font-black text-black">
-              {cliente.nome?.charAt(0).toUpperCase()}
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f47b20] text-lg font-black text-black">
+              {cliente.nome?.charAt(0).toUpperCase() || "?"}
             </div>
 
-            <div>
-              <h3 className="font-bold text-white">
+            <div className="min-w-0">
+              <h3 className="truncate text-lg font-bold text-white">
                 {cliente.nome}
               </h3>
 
-              <p className="text-xs text-white/30">
+              <p className="mt-1 text-sm text-white/35">
                 Cliente #{cliente.id}
               </p>
             </div>
           </div>
+
+          <Link
+            href={`/clientes/${cliente.id}/editar`}
+            className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
+          >
+            Editar
+          </Link>
         </div>
       ))}
-
-      {clientes?.length === 0 && (
-        <div className="col-span-full rounded-2xl border border-dashed border-white/10 p-10 text-center text-white/40">
-          Nenhum cliente cadastrado.
-        </div>
-      )}
     </div>
   );
 }
@@ -92,13 +110,13 @@ export default function ClientesPage() {
       </header>
 
       <section className="mx-auto max-w-7xl px-6 py-12">
-        <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="text-3xl font-black sm:text-4xl">
+            <h2 className="text-4xl font-black sm:text-5xl">
               Clientes cadastrados
             </h2>
 
-            <p className="mt-2 text-white/50">
+            <p className="mt-3 text-lg text-white/50">
               Consulte os clientes já cadastrados no Arena.
             </p>
           </div>
