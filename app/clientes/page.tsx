@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 type Cliente = {
   id: number;
   nome: string;
+  telefone: string | null;
+  observacoes: string | null;
 };
 
 async function ListaClientes() {
@@ -21,7 +23,7 @@ async function ListaClientes() {
 
   const { data: clientes, error } = await supabase
     .from("clientes")
-    .select("id, nome")
+    .select("id, nome, telefone, observacoes")
     .order("nome", { ascending: true });
 
   if (error) {
@@ -55,9 +57,9 @@ async function ListaClientes() {
       {lista.map((cliente) => (
         <div
           key={cliente.id}
-          className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-6"
+          className="flex items-start justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-6"
         >
-          <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-0 items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f47b20] text-lg font-black text-black">
               {cliente.nome?.charAt(0).toUpperCase() || "?"}
             </div>
@@ -67,7 +69,23 @@ async function ListaClientes() {
                 {cliente.nome}
               </h3>
 
-              <p className="mt-1 text-sm text-white/35">
+              {cliente.telefone ? (
+                <p className="mt-1 text-sm text-white/55">
+                  {cliente.telefone}
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-white/25">
+                  Sem telefone cadastrado
+                </p>
+              )}
+
+              {cliente.observacoes?.trim() && (
+                <p className="mt-2 text-xs font-medium text-[#f47b20]/80">
+                  Observação cadastrada
+                </p>
+              )}
+
+              <p className="mt-2 text-xs text-white/25">
                 Cliente #{cliente.id}
               </p>
             </div>
