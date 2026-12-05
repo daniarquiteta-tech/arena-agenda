@@ -39,10 +39,12 @@ async function atualizarReserva(formData: FormData) {
 }
 
 async function FormularioEditarReserva({
-  id,
+  params,
 }: {
-  id: string;
+  params: Promise<{ id: string }>;
 }) {
+  const { id } = await params;
+
   const supabase = await createClient();
 
   const { data: authData, error: authError } =
@@ -221,13 +223,11 @@ async function FormularioEditarReserva({
   );
 }
 
-export default async function EditarReservaPage({
+export default function EditarReservaPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
-
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
       <header className="border-b border-white/10">
@@ -269,7 +269,7 @@ export default async function EditarReservaPage({
             </div>
           }
         >
-          <FormularioEditarReserva id={id} />
+          <FormularioEditarReserva params={params} />
         </Suspense>
       </section>
     </main>
