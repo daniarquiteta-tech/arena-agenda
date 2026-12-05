@@ -11,6 +11,8 @@ async function salvarCliente(formData: FormData) {
   const supabase = await createClient();
 
   const nome = String(formData.get("nome") ?? "").trim();
+  const telefone = String(formData.get("telefone") ?? "").trim();
+  const observacoes = String(formData.get("observacoes") ?? "").trim();
 
   if (!nome) {
     throw new Error("Informe o nome do cliente.");
@@ -18,6 +20,9 @@ async function salvarCliente(formData: FormData) {
 
   const { error } = await supabase.from("clientes").insert({
     nome,
+    telefone: telefone || null,
+    observacoes: observacoes || null,
+    ativo: true,
   });
 
   if (error) {
@@ -43,28 +48,74 @@ async function FormularioNovoCliente() {
   return (
     <form
       action={salvarCliente}
-      className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
+      className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
     >
       <div>
-        <label className="mb-2 block text-sm font-semibold">
+        <label
+          htmlFor="nome"
+          className="mb-2 block text-sm font-semibold"
+        >
           Nome do cliente
         </label>
 
         <input
-          type="text"
+          id="nome"
           name="nome"
+          type="text"
           required
-          autoFocus
           placeholder="Ex.: Equipe Arena"
-          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none placeholder:text-white/20 focus:border-[#f47b20]"
+          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none transition placeholder:text-white/20 focus:border-[#f47b20]"
         />
 
-        <p className="mt-2 text-sm text-white/35">
+        <p className="mt-2 text-sm text-white/40">
           Pode ser o nome da equipe, empresa ou responsável pela reserva.
         </p>
       </div>
 
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+      <div>
+        <label
+          htmlFor="telefone"
+          className="mb-2 block text-sm font-semibold"
+        >
+          Telefone / WhatsApp
+        </label>
+
+        <input
+          id="telefone"
+          name="telefone"
+          type="text"
+          inputMode="tel"
+          placeholder="Ex.: (68) 99999-9999"
+          className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none transition placeholder:text-white/20 focus:border-[#f47b20]"
+        />
+
+        <p className="mt-2 text-sm text-white/40">
+          Campo opcional.
+        </p>
+      </div>
+
+      <div>
+        <label
+          htmlFor="observacoes"
+          className="mb-2 block text-sm font-semibold"
+        >
+          Observações
+        </label>
+
+        <textarea
+          id="observacoes"
+          name="observacoes"
+          rows={4}
+          placeholder="Ex.: responsável pela equipe, preferência de horário, informações de pagamento..."
+          className="w-full resize-none rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none transition placeholder:text-white/20 focus:border-[#f47b20]"
+        />
+
+        <p className="mt-2 text-sm text-white/40">
+          Use apenas quando houver alguma informação útil para a equipe.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-3 pt-3 sm:flex-row">
         <button
           type="submit"
           className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
