@@ -196,14 +196,23 @@ export default function AgendaPage() {
       </header>
 
       <section className="mx-auto max-w-7xl px-6 py-12">
-        <div className="mb-10">
-          <h2 className="text-4xl font-black sm:text-5xl">
-            Horários da semana
-          </h2>
+        <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-4xl font-black sm:text-5xl">
+              Horários da semana
+            </h2>
 
-          <p className="mt-3 text-lg text-white/50">
-            Reservas fixas e agendamentos cadastrados no Arena.
-          </p>
+            <p className="mt-3 text-lg text-white/50">
+              Reservas fixas e agendamentos cadastrados no Arena.
+            </p>
+          </div>
+
+          <Link
+            href="/reservas/canceladas"
+            className="rounded-xl border border-white/10 px-5 py-3 text-center text-sm font-semibold text-white/70 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
+          >
+            Reservas canceladas
+          </Link>
         </div>
 
         <Suspense
