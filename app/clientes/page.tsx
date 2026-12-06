@@ -11,7 +11,38 @@ type Cliente = {
   observacoes: string | null;
 };
 
-async function ListaClientes() {
+function normalizarTexto(texto: string) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function numeroWhatsApp(telefone: string | null) {
+  if (!telefone) return null;
+
+  const numero = telefone.replace(/\D/g, "");
+
+  if (numero.length === 10 || numero.length === 11) {
+    return `55${numero}`;
+  }
+
+  if (
+    numero.startsWith("55") &&
+    (numero.length === 12 || numero.length === 13)
+  ) {
+    return numero;
+  }
+
+  return null;
+}
+
+async function ListaClientes({
+  busca,
+}: {
+  busca: string;
+}) {
   const supabase = await createClient();
 
   const { data: authData, error: authError } =
@@ -42,68 +73,153 @@ async function ListaClientes() {
 
   const lista = (clientes ?? []) as Cliente[];
 
-  if (lista.length === 0) {
+  const termo = normalizarTexto(busca);
+  const numerosBusca = busca.replace(/\D/g, "");
+
+  const filtrados = lista.filter((cliente) => {
+    if (!termo) return true;
+
+    const nome = normalizarTexto(cliente.nome);
+    const telefone = (cliente.telefone ?? "").replace(/\D/g, "");
+
     return (
-      <div className="rounded-2xl border border-dashed border-white/10 p-12 text-center">
-        <p className="font-semibold text-white/60">
-          Nenhum cliente cadastrado.
-        </p>
-      </div>
+      nome.includes(termo) ||
+      (
+        numerosBusca.length > 0 &&
+        /^[\d\s()+.-]+$/.test(busca) &&
+        telefone.includes(numerosBusca)
+      )
     );
-  }
+  });
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {lista.map((cliente) => (
-        <div
-          key={cliente.id}
-          className="flex items-start justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-6"
+    <div>
+      <div className="mb-6 flex flex-col gap-4">
+        <form
+          action="/clientes"
+          method="get"
+          className="flex flex-wrap gap-3"
         >
-          <div className="flex min-w-0 items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f47b20] text-lg font-black text-black">
-              {cliente.nome?.charAt(0).toUpperCase() || "?"}
-            </div>
+          <input
+            type="search"
+            name="busca"
+            defaultValue={busca}
+            placeholder="Buscar por nome ou telefone..."
+            aria-label="Buscar clientes"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#f47b20]"
+          />
 
-            <div className="min-w-0">
-              <h3 className="truncate text-lg font-bold text-white">
-                {cliente.nome}
-              </h3>
-
-              {cliente.telefone ? (
-                <p className="mt-1 text-sm text-white/55">
-                  {cliente.telefone}
-                </p>
-              ) : (
-                <p className="mt-1 text-sm text-white/25">
-                  Sem telefone cadastrado
-                </p>
-              )}
-
-              {cliente.observacoes?.trim() && (
-                <p className="mt-2 text-xs font-medium text-[#f47b20]/80">
-                  Observação cadastrada
-                </p>
-              )}
-
-              <p className="mt-2 text-xs text-white/25">
-                Cliente #{cliente.id}
-              </p>
-            </div>
-          </div>
-
-          <Link
-            href={`/clientes/${cliente.id}/editar`}
-            className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
+          <button
+            type="submit"
+            className="rounded-xl bg-[#f47b20] px-5 py-3 text-sm font-bold text-black transition hover:opacity-90"
           >
-            Editar
-          </Link>
+            Buscar
+          </button>
+
+          {busca && (
+            <Link
+              href="/clientes"
+              className="rounded-xl border border-white/10 px-4 py-3 text-sm text-white/60 transition hover:text-white"
+            >
+              Limpar
+            </Link>
+          )}
+        </form>
+
+        <p className="text-sm text-white/45">
+          {busca
+            ? `${filtrados.length} de ${lista.length} clientes`
+            : lista.length === 1
+              ? "1 cliente cadastrado"
+              : `${lista.length} clientes cadastrados`}
+        </p>
+      </div>
+
+      {filtrados.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-white/10 p-12 text-center">
+          <p className="font-semibold text-white/60">
+            {busca
+              ? "Nenhum cliente encontrado."
+              : "Nenhum cliente cadastrado."}
+          </p>
         </div>
-      ))}
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {filtrados.map((cliente) => {
+            const whatsapp = numeroWhatsApp(cliente.telefone);
+
+            return (
+              <div
+                key={cliente.id}
+                className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div className="flex min-w-0 items-start gap-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f47b20] text-lg font-black text-black">
+                    {cliente.nome?.charAt(0).toUpperCase() || "?"}
+                  </div>
+
+                  <div className="min-w-0">
+                    <h3 className="break-words text-lg font-bold text-white">
+                      {cliente.nome}
+                    </h3>
+
+                    {cliente.telefone ? (
+                      <p className="mt-1 text-sm text-white/55">
+                        {cliente.telefone}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-sm text-white/25">
+                        Sem telefone cadastrado
+                      </p>
+                    )}
+
+                    {cliente.observacoes?.trim() && (
+                      <p className="mt-2 text-xs font-medium text-[#f47b20]/80">
+                        Observação cadastrada
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {whatsapp && (
+                    <a
+                      href={`https://wa.me/${whatsapp}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-green-500/30 px-3 py-2 text-xs font-semibold text-green-400 transition hover:bg-green-500/10"
+                    >
+                      WhatsApp
+                    </a>
+                  )}
+
+                  <Link
+                    href={`/clientes/${cliente.id}/editar`}
+                    className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
+                  >
+                    Editar
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
 
-export default function ClientesPage() {
+export default async function ClientesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ busca?: string }>;
+}) {
+  const params = await searchParams;
+  const busca =
+    typeof params.busca === "string"
+      ? params.busca.trim()
+      : "";
+
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
       <header className="border-b border-white/10">
@@ -148,13 +264,14 @@ export default function ClientesPage() {
         </div>
 
         <Suspense
+          key={busca}
           fallback={
             <div className="py-20 text-center text-white/40">
               Carregando clientes...
             </div>
           }
         >
-          <ListaClientes />
+          <ListaClientes busca={busca} />
         </Suspense>
       </section>
     </main>
