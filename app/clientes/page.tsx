@@ -3,12 +3,24 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
+import { alterarStatusCliente, excluirCliente } from "./actions";
 
 type Cliente = {
   id: number;
   nome: string;
   telefone: string | null;
   observacoes: string | null;
+  ativo: boolean;
+  reservas: { count: number }[];
+};
+
+type Parametros = {
+  busca?: string;
+  status?: string;
+  confirmar?: string;
+  id?: string;
+  sucesso?: string;
+  erro?: string;
 };
 
 function normalizarTexto(texto: string) {
@@ -38,10 +50,14 @@ function numeroWhatsApp(telefone: string | null) {
   return null;
 }
 
+function podeExcluir(cliente: Cliente) {
+  return cliente.reservas?.[0]?.count === 0;
+}
+
 async function ListaClientes({
   searchParams,
 }: {
-  searchParams: Promise<{ busca?: string }>;
+  searchParams: Promise<Parametros>;
 }) {
   const params = await searchParams;
 
@@ -49,6 +65,13 @@ async function ListaClientes({
     typeof params.busca === "string"
       ? params.busca.trim()
       : "";
+
+  const status =
+    params.status === "inativos"
+      ? "inativos"
+      : params.status === "todos"
+        ? "todos"
+        : "ativos";
 
   const supabase = await createClient();
 
@@ -61,7 +84,7 @@ async function ListaClientes({
 
   const { data: clientes, error } = await supabase
     .from("clientes")
-    .select("id, nome, telefone, observacoes")
+    .select("id, nome, telefone, observacoes, ativo, reservas(count)")
     .order("nome", { ascending: true });
 
   if (error) {
@@ -78,12 +101,23 @@ async function ListaClientes({
     );
   }
 
-  const lista = (clientes ?? []) as Cliente[];
+  const lista = (clientes ?? []) as unknown as Cliente[];
+
+  const totalAtivos = lista.filter((c) => c.ativo).length;
+  const totalInativos = lista.filter((c) => !c.ativo).length;
 
   const termo = normalizarTexto(busca);
   const numerosBusca = busca.replace(/\D/g, "");
 
   const filtrados = lista.filter((cliente) => {
+    if (status === "ativos" && !cliente.ativo) {
+      return false;
+    }
+
+    if (status === "inativos" && cliente.ativo) {
+      return false;
+    }
+
     if (!termo) return true;
 
     const nome = normalizarTexto(cliente.nome);
@@ -99,14 +133,174 @@ async function ListaClientes({
     );
   });
 
+  function criarLink(
+    novoStatus: string,
+    confirmar?: string,
+    id?: number
+  ) {
+    const query = new URLSearchParams();
+
+    query.set("status", novoStatus);
+
+    if (busca) query.set("busca", busca);
+    if (confirmar) query.set("confirmar", confirmar);
+    if (id !== undefined) query.set("id", String(id));
+
+    return `/clientes?${query.toString()}`;
+  }
+
+  const clienteConfirmacao = lista.find(
+    (cliente) => cliente.id === Number(params.id)
+  );
+
+  const confirmacao = params.confirmar;
+
+  const confirmarExclusao =
+    confirmacao === "excluir" &&
+    clienteConfirmacao &&
+    podeExcluir(clienteConfirmacao);
+
+  const confirmarInativacao =
+    confirmacao === "inativar" &&
+    clienteConfirmacao?.ativo === true;
+
+  const confirmarReativacao =
+    confirmacao === "reativar" &&
+    clienteConfirmacao?.ativo === false;
+
+  const mensagensSucesso: Record<string, string> = {
+    excluido: "Cliente excluído com sucesso.",
+    inativado: "Cliente inativado com sucesso.",
+    reativado: "Cliente reativado com sucesso.",
+  };
+
+  const mensagensErro: Record<string, string> = {
+    dados_invalidos: "Os dados informados são inválidos.",
+    status: "Não foi possível alterar o status do cliente.",
+    verificacao: "Não foi possível verificar as reservas.",
+    cliente_com_reservas:
+      "Este cliente possui reservas vinculadas e não pode ser excluído.",
+    exclusao: "Não foi possível excluir o cliente.",
+  };
+
+  const mensagemSucesso =
+    typeof params.sucesso === "string"
+      ? mensagensSucesso[params.sucesso]
+      : undefined;
+
+  const mensagemErro =
+    typeof params.erro === "string"
+      ? mensagensErro[params.erro]
+      : undefined;
+
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-4">
+      {mensagemSucesso && (
+        <div className="mb-6 rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-sm font-semibold text-green-400">
+          {mensagemSucesso}
+        </div>
+      )}
+
+      {mensagemErro && (
+        <div className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm font-semibold text-red-300">
+          {mensagemErro}
+        </div>
+      )}
+
+      {clienteConfirmacao &&
+        (confirmarExclusao ||
+          confirmarInativacao ||
+          confirmarReativacao) && (
+          <div className="mb-6 rounded-2xl border border-[#f47b20]/40 bg-[#f47b20]/[0.06] p-6">
+            <h3 className="text-xl font-bold">
+              {confirmarExclusao
+                ? "Confirmar exclusão"
+                : confirmarInativacao
+                  ? "Confirmar inativação"
+                  : "Confirmar reativação"}
+            </h3>
+
+            <p className="mt-3 text-sm text-white/70">
+              {confirmarExclusao
+                ? "Deseja excluir definitivamente o cliente "
+                : confirmarInativacao
+                  ? "Deseja inativar o cliente "
+                  : "Deseja reativar o cliente "}
+
+              <strong className="text-white">
+                {clienteConfirmacao.nome}
+              </strong>
+              ?
+            </p>
+
+            <p className="mt-2 text-sm text-white/50">
+              {confirmarExclusao
+                ? "Esta ação não poderá ser desfeita."
+                : confirmarInativacao
+                  ? "O cadastro e o histórico de reservas serão preservados. As reservas existentes não serão canceladas."
+                  : "O cadastro voltará a ficar ativo."}
+            </p>
+
+            <div className="mt-5 flex flex-wrap gap-3">
+              <form
+                action={
+                  confirmarExclusao
+                    ? excluirCliente
+                    : alterarStatusCliente
+                }
+              >
+                <input
+                  type="hidden"
+                  name="id"
+                  value={clienteConfirmacao.id}
+                />
+
+                {!confirmarExclusao && (
+                  <input
+                    type="hidden"
+                    name="ativo"
+                    value={confirmarReativacao ? "true" : "false"}
+                  />
+                )}
+
+                <button
+                  type="submit"
+                  className={`rounded-xl px-5 py-3 text-sm font-bold transition hover:opacity-90 ${
+                    confirmarExclusao
+                      ? "bg-red-600 text-white"
+                      : "bg-[#f47b20] text-black"
+                  }`}
+                >
+                  {confirmarExclusao
+                    ? "Sim, excluir"
+                    : confirmarInativacao
+                      ? "Sim, inativar"
+                      : "Sim, reativar"}
+                </button>
+              </form>
+
+              <Link
+                href={criarLink(status)}
+                className="rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-white/70"
+              >
+                Cancelar
+              </Link>
+            </div>
+          </div>
+        )}
+
+      <div className="mb-6 flex flex-col gap-5">
         <form
           action="/clientes"
           method="get"
           className="flex flex-wrap gap-3"
         >
+          <input
+            type="hidden"
+            name="status"
+            value={status}
+          />
+
           <input
             type="search"
             name="busca"
@@ -125,29 +319,45 @@ async function ListaClientes({
 
           {busca && (
             <Link
-              href="/clientes"
-              className="rounded-xl border border-white/10 px-4 py-3 text-sm text-white/60 transition hover:text-white"
+              href={`/clientes?status=${status}`}
+              className="rounded-xl border border-white/10 px-4 py-3 text-sm text-white/60 hover:text-white"
             >
               Limpar
             </Link>
           )}
         </form>
 
+        <div className="flex flex-wrap gap-2">
+          {[
+            { valor: "ativos", nome: "Ativos", total: totalAtivos },
+            { valor: "inativos", nome: "Inativos", total: totalInativos },
+            { valor: "todos", nome: "Todos", total: lista.length },
+          ].map((filtro) => (
+            <Link
+              key={filtro.valor}
+              href={criarLink(filtro.valor)}
+              className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+                status === filtro.valor
+                  ? "border-[#f47b20] bg-[#f47b20] text-black"
+                  : "border-white/10 bg-white/[0.03] text-white/60 hover:border-[#f47b20]/50"
+              }`}
+            >
+              {filtro.nome} ({filtro.total})
+            </Link>
+          ))}
+        </div>
+
         <p className="text-sm text-white/45">
-          {busca
-            ? `${filtrados.length} de ${lista.length} clientes`
-            : lista.length === 1
-              ? "1 cliente cadastrado"
-              : `${lista.length} clientes cadastrados`}
+          {filtrados.length === 1
+            ? "1 cliente encontrado"
+            : `${filtrados.length} clientes encontrados`}
         </p>
       </div>
 
       {filtrados.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/10 p-12 text-center">
           <p className="font-semibold text-white/60">
-            {busca
-              ? "Nenhum cliente encontrado."
-              : "Nenhum cliente cadastrado."}
+            Nenhum cliente encontrado.
           </p>
         </div>
       ) : (
@@ -158,10 +368,20 @@ async function ListaClientes({
             return (
               <div
                 key={cliente.id}
-                className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:flex-row sm:items-start sm:justify-between"
+                className={`flex flex-col gap-5 rounded-2xl border p-6 ${
+                  cliente.ativo
+                    ? "border-white/10 bg-white/[0.04]"
+                    : "border-white/[0.06] bg-white/[0.02]"
+                }`}
               >
                 <div className="flex min-w-0 items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f47b20] text-lg font-black text-black">
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-black ${
+                      cliente.ativo
+                        ? "bg-[#f47b20] text-black"
+                        : "bg-white/10 text-white/40"
+                    }`}
+                  >
                     {cliente.nome?.charAt(0).toUpperCase() || "?"}
                   </div>
 
@@ -175,7 +395,7 @@ async function ListaClientes({
                         {cliente.telefone}
                       </p>
                     ) : (
-                      <p className="mt-1 text-sm text-white/25">
+                      <p className="mt-1 text-sm text-white/30">
                         Sem telefone cadastrado
                       </p>
                     )}
@@ -185,10 +405,16 @@ async function ListaClientes({
                         Observação cadastrada
                       </p>
                     )}
+
+                    {!cliente.ativo && (
+                      <p className="mt-2 text-xs font-semibold text-white/40">
+                        Cadastro inativo
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.06] pt-4">
                   {whatsapp && (
                     <a
                       href={`https://wa.me/${whatsapp}`}
@@ -206,6 +432,34 @@ async function ListaClientes({
                   >
                     Editar
                   </Link>
+
+                  {cliente.ativo ? (
+                    <Link
+                      href={criarLink(status, "inativar", cliente.id)}
+                      scroll={true}
+                      className="rounded-lg border border-yellow-500/25 px-3 py-2 text-xs font-semibold text-yellow-500 transition hover:bg-yellow-500/10"
+                    >
+                      Inativar
+                    </Link>
+                  ) : (
+                    <Link
+                      href={criarLink(status, "reativar", cliente.id)}
+                      scroll={true}
+                      className="rounded-lg border border-green-500/30 px-3 py-2 text-xs font-semibold text-green-400 transition hover:bg-green-500/10"
+                    >
+                      Reativar
+                    </Link>
+                  )}
+
+                  {podeExcluir(cliente) && (
+                    <Link
+                      href={criarLink(status, "excluir", cliente.id)}
+                      scroll={true}
+                      className="rounded-lg border border-red-500/25 px-3 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/10"
+                    >
+                      Excluir
+                    </Link>
+                  )}
                 </div>
               </div>
             );
@@ -219,7 +473,7 @@ async function ListaClientes({
 export default function ClientesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ busca?: string }>;
+  searchParams: Promise<Parametros>;
 }) {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
