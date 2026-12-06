@@ -39,10 +39,17 @@ function numeroWhatsApp(telefone: string | null) {
 }
 
 async function ListaClientes({
-  busca,
+  searchParams,
 }: {
-  busca: string;
+  searchParams: Promise<{ busca?: string }>;
 }) {
+  const params = await searchParams;
+
+  const busca =
+    typeof params.busca === "string"
+      ? params.busca.trim()
+      : "";
+
   const supabase = await createClient();
 
   const { data: authData, error: authError } =
@@ -209,17 +216,11 @@ async function ListaClientes({
   );
 }
 
-export default async function ClientesPage({
+export default function ClientesPage({
   searchParams,
 }: {
   searchParams: Promise<{ busca?: string }>;
 }) {
-  const params = await searchParams;
-  const busca =
-    typeof params.busca === "string"
-      ? params.busca.trim()
-      : "";
-
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
       <header className="border-b border-white/10">
@@ -264,14 +265,13 @@ export default async function ClientesPage({
         </div>
 
         <Suspense
-          key={busca}
           fallback={
             <div className="py-20 text-center text-white/40">
               Carregando clientes...
             </div>
           }
         >
-          <ListaClientes busca={busca} />
+          <ListaClientes searchParams={searchParams} />
         </Suspense>
       </section>
     </main>
