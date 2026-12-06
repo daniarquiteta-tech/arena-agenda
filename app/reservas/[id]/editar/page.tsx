@@ -5,10 +5,21 @@ import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
 
+type Parametros = {
+  erro?: string;
+};
+
 async function atualizarReserva(formData: FormData) {
   "use server";
 
   const supabase = await createClient();
+
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
 
   const id = Number(formData.get("id"));
   const cliente_id = Number(formData.get("cliente_id"));
@@ -18,7 +29,43 @@ async function atualizarReserva(formData: FormData) {
   const tipo = String(formData.get("tipo"));
   const recorrente = formData.get("recorrente") === "on";
 
-  const { error } = await supabase
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    redirect("/agenda");
+  }
+
+  if (!Number.isSafeInteger(cliente_id) || cliente_id <= 0) {
+    redirect(`/reservas/${id}/editar?erro=cliente_invalido`);
+  }
+
+  const { data: reservaAtual, error: erroReserva } =
+    await supabase
+      .from("reservas")
+      .select("id, cliente_id")
+      .eq("id", id)
+      .maybeSingle();
+
+  if (erroReserva || !reservaAtual) {
+    redirect(`/reservas/${id}/editar?erro=verificacao`);
+  }
+
+  if (cliente_id !== reservaAtual.cliente_id) {
+    const { data: cliente, error: erroCliente } =
+      await supabase
+        .from("clientes")
+        .select("id, ativo")
+        .eq("id", cliente_id)
+        .maybeSingle();
+
+    if (erroCliente) {
+      redirect(`/reservas/${id}/editar?erro=verificacao`);
+    }
+
+    if (!cliente || !cliente.ativo) {
+      redirect(`/reservas/${id}/editar?erro=cliente_inativo`);
+    }
+  }
+
+  const { data, error } = await supabase
     .from("reservas")
     .update({
       cliente_id,
@@ -28,10 +75,13 @@ async function atualizarReserva(formData: FormData) {
       tipo,
       recorrente,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("cliente_id", reservaAtual.cliente_id)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
-    throw new Error(error.message);
+  if (error || !data) {
+    redirect(`/reservas/${id}/editar?erro=atualizacao`);
   }
 
   revalidatePath("/agenda");
@@ -43,29 +93,46 @@ async function cancelarReserva(formData: FormData) {
 
   const supabase = await createClient();
 
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
+
   const id = Number(formData.get("id"));
 
-  const { error } = await supabase
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    redirect("/agenda");
+  }
+
+  const { data, error } = await supabase
     .from("reservas")
     .update({
       status: "cancelado",
     })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
-    throw new Error(error.message);
+  if (error || !data) {
+    redirect(`/reservas/${id}/editar?erro=cancelamento`);
   }
 
   revalidatePath("/agenda");
+  revalidatePath("/reservas/canceladas");
   redirect("/agenda");
 }
 
 async function FormularioEditarReserva({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Parametros>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
 
   const supabase = await createClient();
 
@@ -76,12 +143,18 @@ async function FormularioEditarReserva({
     redirect("/auth/login");
   }
 
+  const reservaId = Number(id);
+
+  if (!Number.isSafeInteger(reservaId) || reservaId <= 0) {
+    redirect("/agenda");
+  }
+
   const { data: reserva, error: reservaError } = await supabase
     .from("reservas")
     .select(
       "id, cliente_id, dia_semana, hora_inicio, hora_fim, tipo, recorrente, status"
     )
-    .eq("id", Number(id))
+    .eq("id", reservaId)
     .single();
 
   if (reservaError || !reserva) {
@@ -103,7 +176,8 @@ async function FormularioEditarReserva({
 
   const { data: clientes, error: clientesError } = await supabase
     .from("clientes")
-    .select("id, nome")
+    .select("id, nome, ativo")
+    .or(`ativo.eq.true,id.eq.${reserva.cliente_id}`)
     .order("nome", { ascending: true });
 
   if (clientesError) {
@@ -116,8 +190,51 @@ async function FormularioEditarReserva({
     );
   }
 
+  const clienteAtual = clientes?.find(
+    (cliente) => cliente.id === reserva.cliente_id
+  );
+
+  const clienteAtualInativo = clienteAtual?.ativo === false;
+
+  const mensagensErro: Record<string, string> = {
+    cliente_invalido:
+      "Selecione um cliente válido.",
+    cliente_inativo:
+      "Não é possível transferir uma reserva para um cliente inativo.",
+    verificacao:
+      "Não foi possível verificar os dados da reserva.",
+    atualizacao:
+      "Não foi possível salvar as alterações. Atualize a página e tente novamente.",
+    cancelamento:
+      "Não foi possível cancelar a reserva.",
+  };
+
+  const mensagemErro =
+    typeof query.erro === "string"
+      ? mensagensErro[query.erro]
+      : undefined;
+
   return (
     <div className="space-y-6">
+      {mensagemErro && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm font-semibold text-red-300">
+          {mensagemErro}
+        </div>
+      )}
+
+      {clienteAtualInativo && (
+        <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4">
+          <p className="text-sm font-bold text-yellow-400">
+            Esta reserva pertence a um cliente inativo.
+          </p>
+
+          <p className="mt-2 text-sm text-white/60">
+            Você pode manter ou editar esta reserva existente.
+            Novas reservas exigem um cadastro ativo.
+          </p>
+        </div>
+      )}
+
       <form
         action={atualizarReserva}
         className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
@@ -138,9 +255,15 @@ async function FormularioEditarReserva({
             {clientes?.map((cliente) => (
               <option key={cliente.id} value={cliente.id}>
                 {cliente.nome}
+                {!cliente.ativo ? " (Inativo)" : ""}
               </option>
             ))}
           </select>
+
+          <p className="mt-2 text-xs text-white/40">
+            A transferência de reservas está disponível
+            somente para clientes ativos.
+          </p>
         </div>
 
         <div>
@@ -270,8 +393,10 @@ async function FormularioEditarReserva({
 
 export default function EditarReservaPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Parametros>;
 }) {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
@@ -314,7 +439,10 @@ export default function EditarReservaPage({
             </div>
           }
         >
-          <FormularioEditarReserva params={params} />
+          <FormularioEditarReserva
+            params={params}
+            searchParams={searchParams}
+          />
         </Suspense>
       </section>
     </main>
