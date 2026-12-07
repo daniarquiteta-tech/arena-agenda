@@ -11,13 +11,17 @@ const modulos = [
     descricao:
       "Gerencie eventos X1, campeonatos e competições esportivas.",
     acao: "Gerenciar eventos esportivos",
+    href: "/eventos/esportivos",
+    disponivel: true,
   },
   {
     icone: "🎉",
     titulo: "Eventos particulares",
     descricao:
-      "Gerencie locações do campo, área coberta e copa de apoio para festas e confraternizações.",
+      "Gerencie locações do campo, área coberta e estrutura de apoio para festas e confraternizações.",
     acao: "Gerenciar locações",
+    href: "/eventos/particulares",
+    disponivel: false,
   },
   {
     icone: "🧮",
@@ -25,6 +29,8 @@ const modulos = [
     descricao:
       "Calcule valores de locação, taxas, descontos e serviços adicionais.",
     acao: "Gerenciar orçamentos",
+    href: "/eventos/orcamentos",
+    disponivel: false,
   },
   {
     icone: "📄",
@@ -32,6 +38,8 @@ const modulos = [
     descricao:
       "Organize contratos, condições comerciais e documentos dos eventos.",
     acao: "Gerenciar contratos",
+    href: "/eventos/contratos",
+    disponivel: false,
   },
 ];
 
@@ -48,34 +56,66 @@ async function ModuloEventos() {
   return (
     <div className="space-y-8">
       <div className="grid gap-5 md:grid-cols-2">
-        {modulos.map((modulo) => (
-          <div
-            key={modulo.titulo}
-            className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6"
-          >
-            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
-              {modulo.icone}
+        {modulos.map((modulo) => {
+          const conteudo = (
+            <>
+              <div
+                className={`mb-8 flex h-11 w-11 items-center justify-center rounded-xl text-xl ${
+                  modulo.disponivel
+                    ? "bg-[#f47b20]"
+                    : "bg-white/10"
+                }`}
+              >
+                {modulo.icone}
+              </div>
+
+              <h3 className="text-xl font-bold text-white">
+                {modulo.titulo}
+              </h3>
+
+              <p className="mt-3 flex-1 text-sm leading-relaxed text-white/50">
+                {modulo.descricao}
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-[#f47b20]">
+                  {modulo.acao}
+                  {modulo.disponivel ? " →" : ""}
+                </span>
+
+                {!modulo.disponivel && (
+                  <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/40">
+                    Em desenvolvimento
+                  </span>
+                )}
+              </div>
+            </>
+          );
+
+          const estilo =
+            "flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6";
+
+          if (modulo.disponivel) {
+            return (
+              <Link
+                key={modulo.titulo}
+                href={modulo.href}
+                className={`${estilo} transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]`}
+              >
+                {conteudo}
+              </Link>
+            );
+          }
+
+          return (
+            <div
+              key={modulo.titulo}
+              className={estilo}
+            >
+              {conteudo}
             </div>
-
-            <h3 className="text-xl font-bold text-white">
-              {modulo.titulo}
-            </h3>
-
-            <p className="mt-3 flex-1 text-sm leading-relaxed text-white/50">
-              {modulo.descricao}
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-sm font-semibold text-[#f47b20]">
-                {modulo.acao}
-              </span>
-
-              <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/40">
-                Em desenvolvimento
-              </span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
@@ -94,7 +134,8 @@ async function ModuloEventos() {
             </h4>
 
             <p className="mt-2 text-sm leading-relaxed text-white/50">
-              Jogos, eventos esportivos e locações particulares.
+              Jogos, eventos esportivos e locações
+              particulares.
             </p>
           </div>
 
@@ -104,13 +145,29 @@ async function ModuloEventos() {
             </p>
 
             <h4 className="mt-2 font-bold">
-              Área coberta e copa de apoio
+              Área coberta e estrutura de apoio
             </h4>
 
             <p className="mt-2 text-sm leading-relaxed text-white/50">
-              Estrutura para eventos com 20 jogos de mesas
-              e cadeiras, caixa de som ambiente e copa
-              equipada com balcão e eletrodomésticos.
+              Estrutura para eventos particulares com:
+            </p>
+
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-white/50">
+              <li>• 20 jogos de mesas e cadeiras.</li>
+
+              <li>• Caixa de som ambiente.</li>
+
+              <li>
+                • Copa de apoio equipada com balcão
+                e eletrodomésticos.
+              </li>
+
+              <li>• Acesso aos vestiários.</li>
+            </ul>
+
+            <p className="mt-4 text-xs font-medium text-[#f47b20]">
+              Telão de LED disponível mediante
+              contratação adicional.
             </p>
           </div>
         </div>
@@ -118,7 +175,7 @@ async function ModuloEventos() {
         <p className="mt-5 text-xs leading-relaxed text-white/40">
           Os espaços podem ser contratados separadamente
           ou em conjunto. O bar do Arena mantém seu
-          funcionamento comercial normal.
+          funcionamento comercial normal durante os eventos.
         </p>
       </div>
     </div>
@@ -156,8 +213,8 @@ export default function EventosPage() {
           </h2>
 
           <p className="mt-3 text-lg text-white/50">
-            Organize eventos, locações, orçamentos e contratos
-            do Arena.
+            Organize eventos, locações, orçamentos
+            e contratos do Arena.
           </p>
         </div>
 
