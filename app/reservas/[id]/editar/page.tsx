@@ -7,6 +7,13 @@ import { createClient } from "@/lib/supabase/server";
 
 type Parametros = {
   erro?: string;
+  cliente_id?: string;
+  modalidade?: string;
+  dia_semana?: string;
+  data?: string;
+  hora_inicio?: string;
+  hora_fim?: string;
+  tipo?: string;
 };
 
 const diasSemana = [
@@ -18,6 +25,15 @@ const diasSemana = [
   "sexta",
   "sabado",
 ];
+
+const tiposValidos = [
+  "a_definir",
+  "diaria",
+  "escolinha",
+  "evento",
+];
+
+const formatoHora = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function diaDaData(valor: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
@@ -39,6 +55,38 @@ function diaDaData(valor: string) {
 function minutos(hora: string) {
   const partes = hora.split(":");
   return Number(partes[0]) * 60 + Number(partes[1]);
+}
+
+function voltarComErro(
+  id: number,
+  erro: string,
+  formData: FormData
+): never {
+  const params = new URLSearchParams();
+
+  params.set("erro", erro);
+
+  const campos = [
+    "cliente_id",
+    "modalidade",
+    "dia_semana",
+    "data",
+    "hora_inicio",
+    "hora_fim",
+    "tipo",
+  ];
+
+  for (const campo of campos) {
+    const valor = formData.get(campo);
+
+    if (typeof valor === "string") {
+      params.set(campo, valor.slice(0, 100));
+    }
+  }
+
+  redirect(
+    `/reservas/${id}/editar?${params.toString()}`
+  );
 }
 
 async function atualizarReserva(formData: FormData) {
@@ -64,17 +112,18 @@ async function atualizarReserva(formData: FormData) {
     redirect("/agenda");
   }
 
-  const pagina = `/reservas/${id}/editar`;
-
   if (
     !Number.isSafeInteger(cliente_id) ||
     cliente_id <= 0
   ) {
-    redirect(`${pagina}?erro=cliente_invalido`);
+    voltarComErro(id, "cliente_invalido", formData);
   }
 
-  if (modalidade !== "fixo" && modalidade !== "avulso") {
-    redirect(`${pagina}?erro=modalidade`);
+  if (
+    modalidade !== "fixo" &&
+    modalidade !== "avulso"
+  ) {
+    voltarComErro(id, "modalidade", formData);
   }
 
   const recorrente = modalidade === "fixo";
@@ -87,11 +136,11 @@ async function atualizarReserva(formData: FormData) {
     const diaCalculado = diaDaData(dataInformada);
 
     if (!diaCalculado) {
-      redirect(`${pagina}?erro=data`);
+      voltarComErro(id, "data", formData);
     }
 
     if (diaCalculado === "domingo") {
-      redirect(`${pagina}?erro=domingo`);
+      voltarComErro(id, "domingo", formData);
     }
 
     data = dataInformada;
@@ -99,16 +148,14 @@ async function atualizarReserva(formData: FormData) {
   }
 
   if (!diasSemana.slice(1).includes(dia_semana)) {
-    redirect(`${pagina}?erro=dia`);
+    voltarComErro(id, "dia", formData);
   }
-
-  const formatoHora = /^([01]\d|2[0-3]):[0-5]\d$/;
 
   if (
     !formatoHora.test(hora_inicio) ||
     !formatoHora.test(hora_fim)
   ) {
-    redirect(`${pagina}?erro=horario`);
+    voltarComErro(id, "horario", formData);
   }
 
   const inicio = minutos(hora_inicio);
@@ -119,13 +166,11 @@ async function atualizarReserva(formData: FormData) {
       : minutos(hora_fim);
 
   if (inicio >= fim || hora_inicio === hora_fim) {
-    redirect(`${pagina}?erro=horario`);
+    voltarComErro(id, "horario", formData);
   }
 
-  if (
-    !["a_definir", "diaria", "escolinha", "evento"].includes(tipo)
-  ) {
-    redirect(`${pagina}?erro=tipo`);
+  if (!tiposValidos.includes(tipo)) {
+    voltarComErro(id, "tipo", formData);
   }
 
   const { data: reservaAtual, error: erroReserva } =
@@ -136,11 +181,11 @@ async function atualizarReserva(formData: FormData) {
       .maybeSingle();
 
   if (erroReserva || !reservaAtual) {
-    redirect(`${pagina}?erro=verificacao`);
+    voltarComErro(id, "verificacao", formData);
   }
 
   if (reservaAtual.status !== "reservado") {
-    redirect(`${pagina}?erro=cancelada`);
+    redirect("/reservas/canceladas");
   }
 
   if (cliente_id !== reservaAtual.cliente_id) {
@@ -152,11 +197,11 @@ async function atualizarReserva(formData: FormData) {
         .maybeSingle();
 
     if (erroCliente) {
-      redirect(`${pagina}?erro=verificacao`);
+      voltarComErro(id, "verificacao", formData);
     }
 
     if (!cliente || cliente.ativo !== true) {
-      redirect(`${pagina}?erro=cliente_inativo`);
+      voltarComErro(id, "cliente_inativo", formData);
     }
   }
 
@@ -177,8 +222,16 @@ async function atualizarReserva(formData: FormData) {
     .select("id")
     .maybeSingle();
 
+  if (error?.code === "23P01") {
+    voltarComErro(id, "conflito", formData);
+  }
+
+  if (error?.code === "23514") {
+    voltarComErro(id, "dados_invalidos", formData);
+  }
+
   if (error || !atualizada) {
-    redirect(`${pagina}?erro=atualizacao`);
+    voltarComErro(id, "atualizacao", formData);
   }
 
   revalidatePath("/agenda");
@@ -247,7 +300,10 @@ async function FormularioEditarReserva({
 
   const reservaId = Number(id);
 
-  if (!Number.isSafeInteger(reservaId) || reservaId <= 0) {
+  if (
+    !Number.isSafeInteger(reservaId) ||
+    reservaId <= 0
+  ) {
     redirect("/agenda");
   }
 
@@ -332,8 +388,10 @@ async function FormularioEditarReserva({
       "Informe horários válidos. O horário final deve ser posterior ao inicial.",
     tipo:
       "Selecione um tipo válido.",
-    cancelada:
-      "Esta reserva já está cancelada.",
+    conflito:
+      "Já existe uma reserva neste intervalo. Escolha outro horário.",
+    dados_invalidos:
+      "Os dados da reserva são inválidos. Confira a data e os horários.",
     atualizacao:
       "Não foi possível salvar as alterações.",
     cancelamento:
@@ -345,11 +403,88 @@ async function FormularioEditarReserva({
       ? mensagensErro[query.erro]
       : undefined;
 
+  const modalidade =
+    query.modalidade === "fixo" ||
+    query.modalidade === "avulso"
+      ? query.modalidade
+      : reserva.recorrente === true
+        ? "fixo"
+        : "avulso";
+
+  const clienteSelecionado =
+    typeof query.cliente_id === "string"
+      ? clientes?.some(
+          (cliente) =>
+            String(cliente.id) === query.cliente_id
+        )
+        ? query.cliente_id
+        : ""
+      : String(reserva.cliente_id);
+
+  const diaSelecionado =
+    typeof query.dia_semana === "string" &&
+    diasSemana.slice(1).includes(query.dia_semana)
+      ? query.dia_semana
+      : reserva.dia_semana;
+
+  const dataSelecionada =
+    typeof query.data === "string"
+      ? diaDaData(query.data)
+        ? query.data
+        : ""
+      : reserva.data ?? "";
+
+  const horaInicio =
+    typeof query.hora_inicio === "string"
+      ? formatoHora.test(query.hora_inicio)
+        ? query.hora_inicio
+        : ""
+      : reserva.hora_inicio?.slice(0, 5) ?? "";
+
+  const horaFim =
+    typeof query.hora_fim === "string"
+      ? formatoHora.test(query.hora_fim)
+        ? query.hora_fim
+        : ""
+      : reserva.hora_fim?.slice(0, 5) ?? "";
+
+  const tipoSelecionado =
+    typeof query.tipo === "string" &&
+    tiposValidos.includes(query.tipo)
+      ? query.tipo
+      : reserva.tipo ?? "a_definir";
+
+  const erroHorario =
+    query.erro === "conflito" ||
+    query.erro === "horario";
+
+  const voltouComDados =
+    typeof query.modalidade === "string";
+
   return (
     <div className="space-y-6">
       {mensagemErro && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm font-semibold text-red-300">
-          {mensagemErro}
+        <div
+          role="alert"
+          className="rounded-xl border border-red-500/30 bg-red-500/10 p-5"
+        >
+          <h3 className="font-bold text-red-300">
+            {query.erro === "conflito"
+              ? "Horário indisponível!"
+              : "Não foi possível concluir a alteração"}
+          </h3>
+
+          <p className="mt-2 text-sm text-red-200">
+            {mensagemErro}
+          </p>
+
+          {voltouComDados && (
+            <p className="mt-3 text-xs text-red-200/60">
+              Os dados válidos preenchidos foram preservados.
+              Corrija o campo necessário e tente novamente.
+              A reserva original não foi alterada por esta tentativa.
+            </p>
+          )}
         </div>
       )}
 
@@ -368,6 +503,7 @@ async function FormularioEditarReserva({
 
       <form
         action={atualizarReserva}
+        key={JSON.stringify(query)}
         className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
       >
         <input
@@ -377,18 +513,29 @@ async function FormularioEditarReserva({
         />
 
         <div>
-          <label className="mb-2 block text-sm font-semibold">
+          <label
+            htmlFor="cliente"
+            className="mb-2 block text-sm font-semibold"
+          >
             Cliente
           </label>
 
           <select
+            id="cliente"
             name="cliente_id"
             required
-            defaultValue={String(reserva.cliente_id)}
+            defaultValue={clienteSelecionado}
             className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
           >
+            <option value="">
+              Selecione o cliente
+            </option>
+
             {clientes?.map((cliente) => (
-              <option key={cliente.id} value={cliente.id}>
+              <option
+                key={cliente.id}
+                value={cliente.id}
+              >
                 {cliente.nome}
                 {!cliente.ativo ? " (Inativo)" : ""}
               </option>
@@ -411,7 +558,7 @@ async function FormularioEditarReserva({
             type="radio"
             name="modalidade"
             value="fixo"
-            defaultChecked={reserva.recorrente === true}
+            defaultChecked={modalidade === "fixo"}
             className="peer/fixo h-5 w-5 accent-[#f47b20]"
           />
 
@@ -433,7 +580,7 @@ async function FormularioEditarReserva({
             type="radio"
             name="modalidade"
             value="avulso"
-            defaultChecked={reserva.recorrente !== true}
+            defaultChecked={modalidade === "avulso"}
             className="peer/avulso h-5 w-5 accent-[#f47b20]"
           />
 
@@ -451,13 +598,17 @@ async function FormularioEditarReserva({
           </label>
 
           <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/fixo:block">
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="dia-semana"
+              className="mb-2 block text-sm font-semibold"
+            >
               Dia da semana
             </label>
 
             <select
+              id="dia-semana"
               name="dia_semana"
-              defaultValue={reserva.dia_semana}
+              defaultValue={diaSelecionado}
               className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
             >
               <option value="segunda">Segunda-feira</option>
@@ -470,14 +621,18 @@ async function FormularioEditarReserva({
           </div>
 
           <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/avulso:block">
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="data-reserva"
+              className="mb-2 block text-sm font-semibold"
+            >
               Data da reserva
             </label>
 
             <input
+              id="data-reserva"
               type="date"
               name="data"
-              defaultValue={reserva.data ?? ""}
+              defaultValue={dataSelecionada}
               className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
             />
 
@@ -499,30 +654,46 @@ async function FormularioEditarReserva({
 
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="hora-inicio"
+              className="mb-2 block text-sm font-semibold"
+            >
               Horário inicial
             </label>
 
             <input
+              id="hora-inicio"
               type="time"
               name="hora_inicio"
               required
-              defaultValue={reserva.hora_inicio?.slice(0, 5)}
-              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+              defaultValue={horaInicio}
+              className={`w-full rounded-xl border bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20] ${
+                erroHorario
+                  ? "border-red-500/50"
+                  : "border-white/10"
+              }`}
             />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="hora-fim"
+              className="mb-2 block text-sm font-semibold"
+            >
               Horário final
             </label>
 
             <input
+              id="hora-fim"
               type="time"
               name="hora_fim"
               required
-              defaultValue={reserva.hora_fim?.slice(0, 5)}
-              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+              defaultValue={horaFim}
+              className={`w-full rounded-xl border bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20] ${
+                erroHorario
+                  ? "border-red-500/50"
+                  : "border-white/10"
+              }`}
             />
 
             <p className="mt-2 text-xs text-white/40">
@@ -532,14 +703,18 @@ async function FormularioEditarReserva({
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-semibold">
+          <label
+            htmlFor="tipo-reserva"
+            className="mb-2 block text-sm font-semibold"
+          >
             Tipo
           </label>
 
           <select
+            id="tipo-reserva"
             name="tipo"
             required
-            defaultValue={reserva.tipo ?? "a_definir"}
+            defaultValue={tipoSelecionado}
             className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
           >
             <option value="a_definir">A definir</option>
@@ -554,7 +729,7 @@ async function FormularioEditarReserva({
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 pt-3 sm:flex-row">
+        <div className="flex flex-col gap-3 pt-3 sm:flex-row sm:flex-wrap">
           <button
             type="submit"
             className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
@@ -563,11 +738,24 @@ async function FormularioEditarReserva({
           </button>
 
           <Link
-            href="/agenda"
+            href={
+              reserva.data
+                ? `/agenda?semana=${reserva.data}`
+                : "/agenda"
+            }
             className="rounded-xl border border-white/10 px-6 py-3 text-center font-semibold text-white/70 transition hover:border-white/30"
           >
             Voltar
           </Link>
+
+          {mensagemErro && (
+            <Link
+              href={`/reservas/${reserva.id}/editar`}
+              className="rounded-xl border border-white/10 px-6 py-3 text-center text-sm font-semibold text-white/50 transition hover:text-white"
+            >
+              Recuperar dados originais
+            </Link>
+          )}
         </div>
       </form>
 
