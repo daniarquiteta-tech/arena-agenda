@@ -6,14 +6,17 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
       <header className="border-b border-white/10">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-5">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f47b20] text-xl font-black text-black">
               A
             </div>
 
             <div>
-              <h1 className="text-lg font-bold leading-tight">ARENA</h1>
+              <h1 className="text-lg font-bold leading-tight">
+                ARENA
+              </h1>
+
               <p className="text-xs tracking-[0.2em] text-[#f47b20]">
                 SPORT & BAR
               </p>
@@ -43,23 +46,25 @@ export default function Home() {
           </h2>
 
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/60">
-            Controle de horários, clientes e reservas do Arena Sport & Bar em
-            um só lugar.
+            Controle de horários, clientes, reservas e eventos
+            do Arena Sport & Bar em um só lugar.
           </p>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2">
           <Link
             href="/agenda"
-            className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+            className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
           >
             <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
               📅
             </div>
 
-            <h3 className="text-xl font-bold">Agenda semanal</h3>
+            <h3 className="text-xl font-bold">
+              Agenda semanal
+            </h3>
 
-            <p className="mt-2 text-sm leading-relaxed text-white/50">
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-white/50">
               Visualize os horários ocupados e disponíveis durante a semana.
             </p>
 
@@ -70,15 +75,17 @@ export default function Home() {
 
           <Link
             href="/clientes"
-            className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+            className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
           >
             <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
               👥
             </div>
 
-            <h3 className="text-xl font-bold">Clientes</h3>
+            <h3 className="text-xl font-bold">
+              Clientes
+            </h3>
 
-            <p className="mt-2 text-sm leading-relaxed text-white/50">
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-white/50">
               Consulte equipes, responsáveis, contatos e observações.
             </p>
 
@@ -89,20 +96,44 @@ export default function Home() {
 
           <Link
             href="/reservas/nova"
-            className="group rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+            className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
           >
             <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
               ⚽
             </div>
 
-            <h3 className="text-xl font-bold">Nova reserva</h3>
+            <h3 className="text-xl font-bold">
+              Nova reserva
+            </h3>
 
-            <p className="mt-2 text-sm leading-relaxed text-white/50">
-              Cadastre reservas, horários recorrentes, pagamentos e valores.
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-white/50">
+              Cadastre horários fixos e avulsos para utilização do campo.
             </p>
 
             <p className="mt-8 text-sm font-semibold text-[#f47b20]">
               Cadastrar reserva →
+            </p>
+          </Link>
+
+          <Link
+            href="/eventos"
+            className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+          >
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
+              🎉
+            </div>
+
+            <h3 className="text-xl font-bold">
+              Eventos
+            </h3>
+
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-white/50">
+              Gerencie eventos esportivos, locações particulares,
+              orçamentos e contratos.
+            </p>
+
+            <p className="mt-8 text-sm font-semibold text-[#f47b20]">
+              Gerenciar eventos →
             </p>
           </Link>
         </div>
