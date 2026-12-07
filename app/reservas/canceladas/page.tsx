@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Suspense } from "react";
+
 import { createClient } from "@/lib/supabase/server";
 
 type Cliente = {
@@ -11,10 +12,12 @@ type Cliente = {
 
 type Reserva = {
   id: number;
+  data: string | null;
   dia_semana: string;
   hora_inicio: string;
   hora_fim: string;
   tipo: string | null;
+  recorrente: boolean | null;
   clientes: Cliente | Cliente[] | null;
 };
 
@@ -44,6 +47,14 @@ function formatarDia(dia: string) {
   return dias[dia] ?? dia;
 }
 
+function formatarData(data: string) {
+  const partes = data.split("-");
+
+  if (partes.length !== 3) return data;
+
+  return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
 function formatarTipo(tipo: string | null) {
   const tipos: Record<string, string> = {
     a_definir: "A definir",
@@ -53,6 +64,21 @@ function formatarTipo(tipo: string | null) {
   };
 
   return tipos[tipo ?? "a_definir"] ?? tipo;
+}
+
+function dataAtualArena() {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Rio_Branco",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const ano = partes.find((p) => p.type === "year")?.value;
+  const mes = partes.find((p) => p.type === "month")?.value;
+  const dia = partes.find((p) => p.type === "day")?.value;
+
+  return `${ano}-${mes}-${dia}`;
 }
 
 async function restaurarReserva(formData: FormData) {
@@ -73,11 +99,18 @@ async function restaurarReserva(formData: FormData) {
     redirect("/reservas/canceladas?erro=invalida");
   }
 
-  const { data: reserva, error: erroReserva } = await supabase
-    .from("reservas")
-    .select("id, cliente_id, status")
-    .eq("id", id)
-    .maybeSingle();
+  const { data: reserva, error: erroReserva } =
+    await supabase
+      .from("reservas")
+      .select(`
+        id,
+        cliente_id,
+        status,
+        recorrente,
+        data
+      `)
+      .eq("id", id)
+      .maybeSingle();
 
   if (erroReserva || !reserva) {
     redirect("/reservas/canceladas?erro=verificacao");
@@ -87,11 +120,24 @@ async function restaurarReserva(formData: FormData) {
     redirect("/reservas/canceladas?erro=invalida");
   }
 
-  const { data: cliente, error: erroCliente } = await supabase
-    .from("clientes")
-    .select("ativo")
-    .eq("id", reserva.cliente_id)
-    .maybeSingle();
+  if (reserva.recorrente !== true && !reserva.data) {
+    redirect("/reservas/canceladas?erro=sem_data");
+  }
+
+  if (
+    reserva.recorrente !== true &&
+    reserva.data &&
+    reserva.data < dataAtualArena()
+  ) {
+    redirect("/reservas/canceladas?erro=data_passada");
+  }
+
+  const { data: cliente, error: erroCliente } =
+    await supabase
+      .from("clientes")
+      .select("ativo")
+      .eq("id", reserva.cliente_id)
+      .maybeSingle();
 
   if (erroCliente) {
     redirect("/reservas/canceladas?erro=verificacao");
@@ -101,14 +147,30 @@ async function restaurarReserva(formData: FormData) {
     redirect("/reservas/canceladas?erro=inativo");
   }
 
-  const { data, error } = await supabase
+  let consulta = supabase
     .from("reservas")
     .update({ status: "reservado" })
     .eq("id", id)
     .eq("status", "cancelado")
-    .eq("cliente_id", reserva.cliente_id)
+    .eq("cliente_id", reserva.cliente_id);
+
+  consulta =
+    reserva.recorrente === null
+      ? consulta.is("recorrente", null)
+      : consulta.eq("recorrente", reserva.recorrente);
+
+  consulta =
+    reserva.data === null
+      ? consulta.is("data", null)
+      : consulta.eq("data", reserva.data);
+
+  const { data, error } = await consulta
     .select("id")
     .maybeSingle();
+
+  if (error?.code === "23P01") {
+    redirect("/reservas/canceladas?erro=conflito");
+  }
 
   if (error || !data) {
     redirect("/reservas/canceladas?erro=restauracao");
@@ -126,6 +188,7 @@ async function ListaCanceladas({
   searchParams: Promise<Parametros>;
 }) {
   const params = await searchParams;
+
   const supabase = await createClient();
 
   const { data: authData, error: authError } =
@@ -139,10 +202,12 @@ async function ListaCanceladas({
     .from("reservas")
     .select(`
       id,
+      data,
       dia_semana,
       hora_inicio,
       hora_fim,
       tipo,
+      recorrente,
       clientes (
         nome,
         ativo
@@ -157,6 +222,7 @@ async function ListaCanceladas({
         <p className="font-semibold text-red-300">
           Não foi possível carregar as reservas canceladas.
         </p>
+
         <p className="mt-2 text-sm text-red-200/60">
           {error.message}
         </p>
@@ -165,12 +231,23 @@ async function ListaCanceladas({
   }
 
   const reservas = (data ?? []) as unknown as Reserva[];
+  const hoje = dataAtualArena();
 
   const mensagens: Record<string, string> = {
-    invalida: "Esta reserva não está disponível para restauração.",
-    verificacao: "Não foi possível verificar os dados.",
-    inativo: "Reative o cliente antes de restaurar a reserva.",
-    restauracao: "Não foi possível restaurar a reserva.",
+    invalida:
+      "Esta reserva não está disponível para restauração.",
+    verificacao:
+      "Não foi possível verificar os dados.",
+    inativo:
+      "Reative o cliente antes de restaurar a reserva.",
+    sem_data:
+      "Esta reserva avulsa não possui uma data definida.",
+    data_passada:
+      "Não é possível restaurar uma reserva avulsa com data anterior à de hoje.",
+    conflito:
+      "O horário desta reserva está ocupado por outro agendamento.",
+    restauracao:
+      "Não foi possível restaurar a reserva. Atualize a página e tente novamente.",
   };
 
   const mensagemErro =
@@ -213,14 +290,25 @@ async function ListaCanceladas({
       {reservas.map((reserva) => {
         const cliente = obterCliente(reserva);
         const ativo = cliente?.ativo === true;
+        const fixo = reserva.recorrente === true;
+
+        const semData = !fixo && !reserva.data;
+
+        const dataPassada =
+          !fixo &&
+          !!reserva.data &&
+          reserva.data < hoje;
+
+        const podeRestaurar =
+          ativo && !semData && !dataPassada;
 
         return (
           <div
             key={reserva.id}
             className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:flex-row sm:items-center sm:justify-between"
           >
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-bold">
                   {cliente?.nome ?? "Cliente não informado"}
                 </h3>
@@ -229,6 +317,16 @@ async function ListaCanceladas({
                   CANCELADA
                 </span>
 
+                {fixo ? (
+                  <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/50">
+                    FIXO
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-[#f47b20]/10 px-3 py-1 text-xs font-semibold text-[#f47b20]">
+                    AVULSO
+                  </span>
+                )}
+
                 {!ativo && (
                   <span className="rounded-full bg-yellow-500/10 px-3 py-1 text-xs font-semibold text-yellow-400">
                     {cliente
@@ -236,16 +334,40 @@ async function ListaCanceladas({
                       : "CLIENTE INDISPONÍVEL"}
                   </span>
                 )}
+
+                {semData && (
+                  <span className="rounded-full bg-yellow-500/10 px-3 py-1 text-xs font-semibold text-yellow-400">
+                    SEM DATA
+                  </span>
+                )}
+
+                {dataPassada && (
+                  <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/40">
+                    DATA PASSADA
+                  </span>
+                )}
               </div>
 
               <p className="mt-3 font-semibold text-[#f47b20]">
-                {formatarDia(reserva.dia_semana)} ·{" "}
+                {formatarDia(reserva.dia_semana)}
+
+                {!fixo && reserva.data && (
+                  <> · {formatarData(reserva.data)}</>
+                )}
+
+                {" · "}
                 {reserva.hora_inicio?.slice(0, 5)} –{" "}
                 {reserva.hora_fim?.slice(0, 5)}
               </p>
 
               <p className="mt-1 text-sm text-white/40">
                 {formatarTipo(reserva.tipo)}
+              </p>
+
+              <p className="mt-2 text-xs text-white/40">
+                {fixo
+                  ? "Reserva recorrente semanal."
+                  : "Reserva para uma única data."}
               </p>
 
               {!ativo && (
@@ -255,10 +377,27 @@ async function ListaCanceladas({
                     : "Cadastro do cliente indisponível."}
                 </p>
               )}
+
+              {semData && (
+                <p className="mt-3 text-xs font-medium text-yellow-400">
+                  Reserva antiga sem data definida.
+                  O registro será mantido no histórico.
+                </p>
+              )}
+
+              {dataPassada && (
+                <p className="mt-3 text-xs font-medium text-white/45">
+                  A data desta reserva já passou.
+                  Para agendar novamente, crie uma nova reserva.
+                </p>
+              )}
             </div>
 
-            {ativo ? (
-              <form action={restaurarReserva}>
+            {podeRestaurar ? (
+              <form
+                action={restaurarReserva}
+                className="shrink-0"
+              >
                 <input
                   type="hidden"
                   name="id"
@@ -273,7 +412,7 @@ async function ListaCanceladas({
                 </button>
               </form>
             ) : (
-              <div className="flex flex-col gap-2">
+              <div className="flex shrink-0 flex-col gap-2">
                 <button
                   type="button"
                   disabled
@@ -282,12 +421,23 @@ async function ListaCanceladas({
                   Restaurar reserva
                 </button>
 
-                <Link
-                  href="/clientes?status=inativos"
-                  className="text-center text-xs font-semibold text-[#f47b20] hover:underline"
-                >
-                  Gerenciar clientes
-                </Link>
+                {!ativo && cliente && (
+                  <Link
+                    href="/clientes?status=inativos"
+                    className="text-center text-xs font-semibold text-[#f47b20] hover:underline"
+                  >
+                    Gerenciar clientes
+                  </Link>
+                )}
+
+                {ativo && (semData || dataPassada) && (
+                  <Link
+                    href="/reservas/nova"
+                    className="text-center text-xs font-semibold text-[#f47b20] hover:underline"
+                  >
+                    Criar nova reserva
+                  </Link>
+                )}
               </div>
             )}
           </div>
@@ -349,4 +499,3 @@ export default function CanceladasPage({
     </main>
   );
 }
-
