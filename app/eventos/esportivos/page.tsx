@@ -13,6 +13,7 @@ const campo =
 type Parametros = {
   erro?: string;
   sucesso?: string;
+  modo?: string;
   nome?: string;
   cliente_id?: string;
   data?: string;
@@ -22,6 +23,28 @@ type Parametros = {
   desconto?: string;
   contrato_status?: string;
   previsao_pagamento?: string;
+};
+
+type Organizador = {
+  nome: string;
+};
+
+type Reserva = {
+  id: number;
+  data: string | null;
+  hora_inicio: string;
+  hora_fim: string;
+  status: string;
+  clientes: Organizador | Organizador[] | null;
+};
+
+type Evento = {
+  id: number;
+  nome: string;
+  valor_total: number;
+  contrato_status: string;
+  previsao_pagamento: string | null;
+  reservas: Reserva | Reserva[] | null;
 };
 
 function dataValida(valor: string) {
@@ -50,6 +73,14 @@ function moeda(valor: number) {
   });
 }
 
+function texto(formData: FormData, nome: string) {
+  const valor = formData.get(nome);
+
+  return typeof valor === "string"
+    ? valor.trim()
+    : "";
+}
+
 function voltarComErro(
   erro: string,
   formData: FormData
@@ -59,6 +90,7 @@ function voltarComErro(
   query.set("erro", erro);
 
   const campos = [
+    "modo",
     "nome",
     "cliente_id",
     "data",
@@ -93,57 +125,123 @@ async function salvarEvento(formData: FormData) {
     redirect("/auth/login");
   }
 
-  const clienteId = Number(
-    formData.get("cliente_id")
+  const modo = texto(formData, "modo");
+  const nome = texto(formData, "nome");
+  const data = texto(formData, "data");
+
+  const horaInicio = texto(
+    formData,
+    "hora_inicio"
   );
 
-  const nome = String(
-    formData.get("nome") ?? ""
-  ).trim();
-
-  const data = String(
-    formData.get("data") ?? ""
+  const horaFim = texto(
+    formData,
+    "hora_fim"
   );
 
-  const horaInicio = String(
-    formData.get("hora_inicio") ?? ""
-  );
-
-  const horaFim = String(
-    formData.get("hora_fim") ?? ""
-  );
-
-  const tarifaInformada = String(
-    formData.get("valor_hora") ?? ""
+  const tarifaInformada = texto(
+    formData,
+    "valor_hora"
   );
 
   const valorHora = Number(tarifaInformada);
 
-  const desconto = Number(
-    formData.get("desconto") ?? 0
+  const descontoInformado = texto(
+    formData,
+    "desconto"
   );
 
-  const contratoStatus = String(
-    formData.get("contrato_status") ?? ""
+  const desconto = Number(descontoInformado);
+
+  const contratoStatus = texto(
+    formData,
+    "contrato_status"
   );
 
-  const previsaoPagamento = String(
-    formData.get("previsao_pagamento") ?? ""
+  const previsaoPagamento = texto(
+    formData,
+    "previsao_pagamento"
   );
 
-  const observacoes = String(
-    formData.get("observacoes") ?? ""
-  ).trim();
+  const observacoes = texto(
+    formData,
+    "observacoes"
+  );
+
+  let clienteId: number | null = null;
+  let novoNome: string | null = null;
+  let novoTelefone: string | null = null;
+  let novaOrganizacao: string | null = null;
+
+  if (
+    modo !== "existente" &&
+    modo !== "novo"
+  ) {
+    voltarComErro("modo", formData);
+  }
+
+  if (modo === "existente") {
+    clienteId = Number(
+      texto(formData, "cliente_id")
+    );
+
+    if (
+      !Number.isSafeInteger(clienteId) ||
+      clienteId <= 0
+    ) {
+      voltarComErro("cliente", formData);
+    }
+  } else {
+    novoNome = texto(
+      formData,
+      "novo_nome"
+    );
+
+    novoTelefone = texto(
+      formData,
+      "novo_telefone"
+    ).replace(/\D/g, "");
+
+    novaOrganizacao =
+      texto(
+        formData,
+        "nova_organizacao"
+      ) || null;
+
+    if (
+      novoNome.length < 2 ||
+      novoNome.length > 150
+    ) {
+      voltarComErro(
+        "organizador",
+        formData
+      );
+    }
+
+    if (
+      ![10, 11].includes(
+        novoTelefone.length
+      )
+    ) {
+      voltarComErro(
+        "telefone",
+        formData
+      );
+    }
+
+    if (
+      novaOrganizacao &&
+      novaOrganizacao.length > 150
+    ) {
+      voltarComErro(
+        "organizacao",
+        formData
+      );
+    }
+  }
 
   if (!nome || nome.length > 150) {
     voltarComErro("nome", formData);
-  }
-
-  if (
-    !Number.isSafeInteger(clienteId) ||
-    clienteId <= 0
-  ) {
-    voltarComErro("cliente", formData);
   }
 
   if (!dataValida(data)) {
@@ -182,8 +280,12 @@ async function salvarEvento(formData: FormData) {
     voltarComErro("horario", formData);
   }
 
+  const formatoValor =
+    /^\d+(\.\d{1,2})?$/;
+
   if (
-    tarifaInformada === "" ||
+    !formatoValor.test(tarifaInformada) ||
+    !formatoValor.test(descontoInformado) ||
     !Number.isFinite(valorHora) ||
     valorHora < 0 ||
     valorHora > 999999 ||
@@ -196,15 +298,20 @@ async function salvarEvento(formData: FormData) {
   const duracao = (fim - inicio) / 60;
 
   const subtotal =
-    Math.round(duracao * valorHora * 100) / 100;
+    Math.round(
+      duracao * valorHora * 100
+    ) / 100;
 
   if (desconto > subtotal) {
     voltarComErro("desconto", formData);
   }
 
   if (
-    !["pendente", "assinado", "dispensado"]
-      .includes(contratoStatus)
+    ![
+      "pendente",
+      "assinado",
+      "dispensado",
+    ].includes(contratoStatus)
   ) {
     voltarComErro("contrato", formData);
   }
@@ -217,28 +324,41 @@ async function salvarEvento(formData: FormData) {
   }
 
   if (observacoes.length > 3000) {
-    voltarComErro("observacoes", formData);
+    voltarComErro(
+      "observacoes",
+      formData
+    );
   }
 
-  const { data: cliente, error: erroCliente } =
-    await supabase
+  if (clienteId !== null) {
+    const {
+      data: cliente,
+      error: erroCliente,
+    } = await supabase
       .from("clientes")
       .select("id, ativo")
       .eq("id", clienteId)
       .maybeSingle();
 
-  if (erroCliente) {
-    voltarComErro("verificacao", formData);
-  }
+    if (erroCliente) {
+      voltarComErro(
+        "verificacao",
+        formData
+      );
+    }
 
-  if (!cliente || cliente.ativo !== true) {
-    voltarComErro("inativo", formData);
+    if (!cliente || cliente.ativo !== true) {
+      voltarComErro("inativo", formData);
+    }
   }
 
   const { error } = await supabase.rpc(
-    "criar_evento",
+    "criar_evento_com_organizador",
     {
       p_cliente_id: clienteId,
+      p_novo_nome: novoNome,
+      p_novo_telefone: novoTelefone,
+      p_nova_organizacao: novaOrganizacao,
       p_nome: nome,
       p_categoria: "esportivo",
       p_data: data,
@@ -254,7 +374,8 @@ async function salvarEvento(formData: FormData) {
       p_contrato_status: contratoStatus,
       p_previsao_pagamento:
         previsaoPagamento || null,
-      p_observacoes: observacoes || null,
+      p_observacoes:
+        observacoes || null,
     }
   );
 
@@ -262,15 +383,27 @@ async function salvarEvento(formData: FormData) {
     voltarComErro("conflito", formData);
   }
 
+  if (error?.code === "23505") {
+    voltarComErro("duplicado", formData);
+  }
+
   if (error?.code === "23514") {
-    voltarComErro("dados_invalidos", formData);
+    voltarComErro(
+      "dados_invalidos",
+      formData
+    );
   }
 
   if (error) {
-    console.error("Erro ao cadastrar evento:", error);
+    console.error(
+      "Erro no cadastro de evento:",
+      error.code
+    );
+
     voltarComErro("cadastro", formData);
   }
 
+  revalidatePath("/clientes");
   revalidatePath("/agenda");
   revalidatePath("/eventos");
   revalidatePath(caminho);
@@ -287,8 +420,10 @@ async function ConteudoEventos({
 
   const supabase = await createClient();
 
-  const { data: authData, error: authError } =
-    await supabase.auth.getClaims();
+  const {
+    data: authData,
+    error: authError,
+  } = await supabase.auth.getClaims();
 
   if (authError || !authData?.claims) {
     redirect("/auth/login");
@@ -299,12 +434,14 @@ async function ConteudoEventos({
     error: clientesError,
   } = await supabase
     .from("clientes")
-    .select("id, nome")
+    .select("id, nome, organizacao")
     .eq("ativo", true)
-    .order("nome", { ascending: true });
+    .order("nome", {
+      ascending: true,
+    });
 
   const {
-    data: eventos,
+    data: eventosData,
     error: eventosError,
   } = await supabase
     .from("eventos")
@@ -326,13 +463,28 @@ async function ConteudoEventos({
       )
     `)
     .eq("categoria", "esportivo")
-    .order("id", { ascending: false });
+    .order("id", {
+      ascending: false,
+    });
+
+  const eventos =
+    (eventosData ?? []) as unknown as Evento[];
 
   const mensagens: Record<string, string> = {
+    modo:
+      "Escolha como deseja informar o organizador.",
     nome:
       "Informe um nome válido para o evento.",
     cliente:
-      "Selecione o organizador responsável.",
+      "Selecione um organizador cadastrado.",
+    organizador:
+      "Informe o nome completo do organizador.",
+    telefone:
+      "Informe um telefone válido com DDD.",
+    organizacao:
+      "Confira o nome da equipe ou organização.",
+    duplicado:
+      "Já existe um contato com esse nome ou telefone. Consulte os clientes cadastrados.",
     data:
       "Informe uma data válida.",
     domingo:
@@ -340,7 +492,7 @@ async function ConteudoEventos({
     horario:
       "Informe horários válidos para o evento.",
     valores:
-      "Confira os valores informados.",
+      "Confira os valores financeiros informados.",
     desconto:
       "O desconto não pode ultrapassar o valor contratado.",
     contrato:
@@ -356,7 +508,7 @@ async function ConteudoEventos({
     conflito:
       "O campo já possui uma reserva neste intervalo. Escolha outro horário.",
     dados_invalidos:
-      "Confira os dados do evento e o cadastro do cliente.",
+      "Confira os dados do evento e do organizador.",
     cadastro:
       "Não foi possível cadastrar o evento. Tente novamente.",
   };
@@ -370,19 +522,23 @@ async function ConteudoEventos({
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
         <p className="font-semibold text-red-300">
-          Não foi possível carregar o módulo de eventos.
+          Não foi possível carregar o módulo
+          de eventos.
         </p>
       </div>
     );
   }
 
-  const semClientes =
-    !clientes || clientes.length === 0;
+  const modo =
+    params.modo === "existente"
+      ? "existente"
+      : "novo";
 
   const clienteSelecionado =
     clientes?.some(
       (cliente) =>
-        String(cliente.id) === params.cliente_id
+        String(cliente.id) ===
+        params.cliente_id
     )
       ? params.cliente_id
       : "";
@@ -399,8 +555,9 @@ async function ConteudoEventos({
           </p>
 
           <p className="mt-2 text-sm text-green-300/80">
-            O horário foi reservado automaticamente
-            na agenda do campo society.
+            O organizador foi vinculado
+            ao evento e o horário foi
+            reservado na agenda do campo.
           </p>
 
           <Link
@@ -420,7 +577,9 @@ async function ConteudoEventos({
           <h3 className="font-bold text-red-300">
             {params.erro === "conflito"
               ? "Horário indisponível!"
-              : "Não foi possível salvar o evento"}
+              : params.erro === "duplicado"
+                ? "Contato já cadastrado!"
+                : "Não foi possível salvar o evento"}
           </h3>
 
           <p className="mt-2 text-sm text-red-200">
@@ -428,9 +587,10 @@ async function ConteudoEventos({
           </p>
 
           <p className="mt-3 text-xs text-red-200/60">
-            Confira os dados e tente novamente.
-            As observações precisam ser preenchidas
-            novamente.
+            Os dados principais do evento foram
+            preservados. Por segurança, os dados
+            do novo organizador e as observações
+            precisam ser preenchidos novamente.
           </p>
         </div>
       )}
@@ -446,7 +606,8 @@ async function ConteudoEventos({
           </h3>
 
           <p className="mt-2 text-sm text-white/50">
-            Cadastre X1, campeonatos e competições.
+            Cadastre X1, campeonatos
+            e competições.
           </p>
         </div>
 
@@ -469,43 +630,180 @@ async function ConteudoEventos({
           />
         </div>
 
-        <div>
-          <label
-            htmlFor="cliente"
-            className="mb-2 block text-sm font-semibold"
-          >
+        <fieldset className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-4 rounded-xl border border-white/10 bg-black/20 p-5">
+          <legend className="px-2 text-sm font-semibold">
             Organizador responsável
+          </legend>
+
+          <input
+            id="modo-novo"
+            type="radio"
+            name="modo"
+            value="novo"
+            defaultChecked={modo === "novo"}
+            className="peer/novo h-5 w-5 accent-[#f47b20]"
+          />
+
+          <label
+            htmlFor="modo-novo"
+            className="cursor-pointer"
+          >
+            <span className="block font-semibold">
+              Cadastrar novo organizador
+            </span>
+
+            <span className="text-xs text-white/40">
+              Para pessoas ou equipes que ainda
+              não possuem cadastro no Arena.
+            </span>
           </label>
 
-          <select
-            id="cliente"
-            name="cliente_id"
-            required
-            disabled={semClientes}
-            defaultValue={clienteSelecionado}
-            className={campo}
-          >
-            <option value="">
-              Selecione o cliente
-            </option>
+          <input
+            id="modo-existente"
+            type="radio"
+            name="modo"
+            value="existente"
+            defaultChecked={modo === "existente"}
+            className="peer/existente h-5 w-5 accent-[#f47b20]"
+          />
 
-            {clientes?.map((cliente) => (
-              <option
-                key={cliente.id}
-                value={cliente.id}
+          <label
+            htmlFor="modo-existente"
+            className="cursor-pointer"
+          >
+            <span className="block font-semibold">
+              Selecionar contato existente
+            </span>
+
+            <span className="text-xs text-white/40">
+              Utilize um contato que já está
+              cadastrado no sistema.
+            </span>
+          </label>
+
+          <div className="col-span-2 mt-3 hidden space-y-5 border-t border-white/10 pt-5 peer-checked/novo:block">
+            <div>
+              <label
+                htmlFor="novo-nome"
+                className="mb-2 block text-sm font-semibold"
               >
-                {cliente.nome}
-              </option>
-            ))}
-          </select>
+                Nome completo do responsável
+              </label>
 
-          <Link
-            href="/clientes/novo"
-            className="mt-3 inline-block text-xs font-semibold text-[#f47b20]"
-          >
-            + Cadastrar organizador
-          </Link>
-        </div>
+              <input
+                id="novo-nome"
+                name="novo_nome"
+                type="text"
+                maxLength={150}
+                placeholder="Nome do organizador"
+                className={campo}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="novo-telefone"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Telefone / WhatsApp
+              </label>
+
+              <input
+                id="novo-telefone"
+                name="novo_telefone"
+                type="tel"
+                maxLength={25}
+                placeholder="(68) 99999-9999"
+                className={campo}
+              />
+
+              <p className="mt-2 text-xs text-white/40">
+                Informe o telefone com DDD.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="nova-organizacao"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Equipe ou organização
+                (opcional)
+              </label>
+
+              <input
+                id="nova-organizacao"
+                name="nova_organizacao"
+                type="text"
+                maxLength={150}
+                placeholder="Ex.: Organização X1"
+                className={campo}
+              />
+            </div>
+
+            <div className="rounded-xl border border-[#f47b20]/20 bg-[#f47b20]/[0.05] p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#f47b20]">
+                Categoria automática
+              </p>
+
+              <p className="mt-2 font-bold">
+                Organizador esportivo
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-white/50">
+                O novo contato será cadastrado
+                automaticamente junto com o
+                evento, sem necessidade de
+                sair desta página.
+              </p>
+            </div>
+          </div>
+
+          <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/existente:block">
+            <label
+              htmlFor="cliente"
+              className="mb-2 block text-sm font-semibold"
+            >
+              Organizador cadastrado
+            </label>
+
+            <select
+              id="cliente"
+              name="cliente_id"
+              defaultValue={clienteSelecionado}
+              className={campo}
+            >
+              <option value="">
+                Selecione o contato
+              </option>
+
+              {clientes?.map((cliente) => (
+                <option
+                  key={cliente.id}
+                  value={cliente.id}
+                >
+                  {cliente.nome}
+
+                  {cliente.organizacao
+                    ? ` — ${cliente.organizacao}`
+                    : ""}
+                </option>
+              ))}
+            </select>
+
+            <p className="mt-2 text-xs text-white/40">
+              Somente contatos ativos estão
+              disponíveis para novos eventos.
+            </p>
+
+            <Link
+              href="/clientes"
+              className="mt-3 inline-block text-xs font-semibold text-[#f47b20]"
+            >
+              Consultar cadastro de clientes →
+            </Link>
+          </div>
+        </fieldset>
 
         <div>
           <label
@@ -539,7 +837,9 @@ async function ConteudoEventos({
               type="time"
               name="hora_inicio"
               required
-              defaultValue={params.hora_inicio ?? ""}
+              defaultValue={
+                params.hora_inicio ?? ""
+              }
               className={campo}
             />
           </div>
@@ -557,7 +857,9 @@ async function ConteudoEventos({
               type="time"
               name="hora_fim"
               required
-              defaultValue={params.hora_fim ?? ""}
+              defaultValue={
+                params.hora_fim ?? ""
+              }
               className={campo}
             />
 
@@ -577,9 +879,10 @@ async function ConteudoEventos({
           </p>
 
           <p className="mt-2 text-xs leading-relaxed text-white/50">
-            A área coberta permanecerá disponível
-            para outras locações. O bar continuará
-            funcionando normalmente.
+            A área coberta permanecerá
+            disponível para outras locações.
+            O bar continuará funcionando
+            normalmente.
           </p>
         </div>
 
@@ -589,7 +892,8 @@ async function ConteudoEventos({
           </h3>
 
           <p className="mt-2 text-sm text-white/40">
-            O valor será calculado pela duração
+            O valor será calculado
+            automaticamente pela duração
             contratada.
           </p>
         </div>
@@ -611,7 +915,9 @@ async function ConteudoEventos({
               max="999999"
               step="0.01"
               required
-              defaultValue={params.valor_hora ?? "120"}
+              defaultValue={
+                params.valor_hora ?? "120"
+              }
               className={campo}
             />
           </div>
@@ -631,7 +937,9 @@ async function ConteudoEventos({
               min="0"
               step="0.01"
               required
-              defaultValue={params.desconto ?? "0"}
+              defaultValue={
+                params.desconto ?? "0"
+              }
               className={campo}
             />
           </div>
@@ -650,7 +958,8 @@ async function ConteudoEventos({
             name="contrato_status"
             required
             defaultValue={
-              params.contrato_status ?? "pendente"
+              params.contrato_status ??
+              "pendente"
             }
             className={campo}
           >
@@ -668,7 +977,8 @@ async function ConteudoEventos({
           </select>
 
           <p className="mt-2 text-xs text-white/40">
-            Não há exigência de pagamento antecipado.
+            Não há exigência de pagamento
+            antecipado.
           </p>
         </div>
 
@@ -712,8 +1022,7 @@ async function ConteudoEventos({
         <div className="flex flex-wrap gap-3 border-t border-white/10 pt-6">
           <button
             type="submit"
-            disabled={semClientes}
-            className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90 disabled:opacity-40"
+            className="rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90"
           >
             Salvar evento
           </button>
@@ -724,6 +1033,15 @@ async function ConteudoEventos({
           >
             Cancelar
           </Link>
+
+          {mensagemErro && (
+            <Link
+              href={caminho}
+              className="rounded-xl border border-white/10 px-6 py-3 text-sm font-semibold text-white/50"
+            >
+              Limpar formulário
+            </Link>
+          )}
         </div>
       </form>
 
@@ -734,11 +1052,13 @@ async function ConteudoEventos({
           </h3>
 
           <p className="mt-2 text-sm text-white/50">
-            {eventos?.length ?? 0} eventos registrados
+            {eventos.length === 1
+              ? "1 evento registrado"
+              : `${eventos.length} eventos registrados`}
           </p>
         </div>
 
-        {!eventos?.length ? (
+        {eventos.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/10 p-10 text-center text-sm text-white/40">
             Nenhum evento esportivo cadastrado.
           </div>
@@ -804,12 +1124,29 @@ async function ConteudoEventos({
                   </p>
 
                   <p className="mt-1 text-sm font-semibold">
-                    {evento.contrato_status === "assinado"
+                    {evento.contrato_status ===
+                    "assinado"
                       ? "Contrato assinado"
-                      : evento.contrato_status === "dispensado"
+                      : evento.contrato_status ===
+                          "dispensado"
                         ? "Contrato dispensado"
                         : "Aguardando assinatura"}
                   </p>
+
+                  {evento.previsao_pagamento && (
+                    <div className="mt-4">
+                      <p className="text-xs text-white/40">
+                        Previsão de pagamento
+                      </p>
+
+                      <p className="mt-1 text-sm font-semibold">
+                        {evento.previsao_pagamento
+                          .split("-")
+                          .reverse()
+                          .join("/")}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="mt-5 border-t border-white/10 pt-4">
                     <p className="text-xs text-white/40">
@@ -860,7 +1197,7 @@ export default function EventosEsportivosPage({
 
           <Link
             href="/eventos"
-            className="rounded-lg border border-white/10 px-4 py-2 text-sm"
+            className="rounded-lg border border-white/10 px-4 py-2 text-sm transition hover:border-[#f47b20]/60"
           >
             ← Eventos
           </Link>
