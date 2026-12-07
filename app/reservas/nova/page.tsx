@@ -7,6 +7,13 @@ import { createClient } from "@/lib/supabase/server";
 
 type Parametros = {
   erro?: string;
+  cliente_id?: string;
+  modalidade?: string;
+  dia_semana?: string;
+  data?: string;
+  hora_inicio?: string;
+  hora_fim?: string;
+  tipo?: string;
 };
 
 const diasSemana = [
@@ -41,6 +48,35 @@ function minutos(hora: string) {
   return Number(partes[0]) * 60 + Number(partes[1]);
 }
 
+function voltarComErro(
+  erro: string,
+  formData: FormData
+): never {
+  const params = new URLSearchParams();
+
+  params.set("erro", erro);
+
+  const campos = [
+    "cliente_id",
+    "modalidade",
+    "dia_semana",
+    "data",
+    "hora_inicio",
+    "hora_fim",
+    "tipo",
+  ];
+
+  for (const campo of campos) {
+    const valor = formData.get(campo);
+
+    if (typeof valor === "string" && valor) {
+      params.set(campo, valor.slice(0, 100));
+    }
+  }
+
+  redirect(`/reservas/nova?${params.toString()}`);
+}
+
 async function salvarReserva(formData: FormData) {
   "use server";
 
@@ -60,11 +96,11 @@ async function salvarReserva(formData: FormData) {
   const tipo = String(formData.get("tipo"));
 
   if (!Number.isSafeInteger(cliente_id) || cliente_id <= 0) {
-    redirect("/reservas/nova?erro=cliente_invalido");
+    voltarComErro("cliente_invalido", formData);
   }
 
   if (modalidade !== "fixo" && modalidade !== "avulso") {
-    redirect("/reservas/nova?erro=modalidade");
+    voltarComErro("modalidade", formData);
   }
 
   const recorrente = modalidade === "fixo";
@@ -74,15 +110,14 @@ async function salvarReserva(formData: FormData) {
 
   if (!recorrente) {
     const dataInformada = String(formData.get("data"));
-
     const diaCalculado = diaDaData(dataInformada);
 
     if (!diaCalculado) {
-      redirect("/reservas/nova?erro=data");
+      voltarComErro("data", formData);
     }
 
     if (diaCalculado === "domingo") {
-      redirect("/reservas/nova?erro=domingo");
+      voltarComErro("domingo", formData);
     }
 
     data = dataInformada;
@@ -90,7 +125,7 @@ async function salvarReserva(formData: FormData) {
   }
 
   if (!diasSemana.slice(1).includes(dia_semana)) {
-    redirect("/reservas/nova?erro=dia");
+    voltarComErro("dia", formData);
   }
 
   const formatoHora = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -99,23 +134,24 @@ async function salvarReserva(formData: FormData) {
     !formatoHora.test(hora_inicio) ||
     !formatoHora.test(hora_fim)
   ) {
-    redirect("/reservas/nova?erro=horario");
+    voltarComErro("horario", formData);
   }
 
   const inicio = minutos(hora_inicio);
+
   const fim =
     hora_fim === "00:00"
       ? 1440
       : minutos(hora_fim);
 
   if (inicio >= fim || hora_inicio === hora_fim) {
-    redirect("/reservas/nova?erro=horario");
+    voltarComErro("horario", formData);
   }
 
   if (
     !["a_definir", "diaria", "escolinha", "evento"].includes(tipo)
   ) {
-    redirect("/reservas/nova?erro=tipo");
+    voltarComErro("tipo", formData);
   }
 
   const { data: cliente, error: erroCliente } =
@@ -126,11 +162,11 @@ async function salvarReserva(formData: FormData) {
       .maybeSingle();
 
   if (erroCliente) {
-    redirect("/reservas/nova?erro=verificacao");
+    voltarComErro("verificacao", formData);
   }
 
   if (!cliente || cliente.ativo !== true) {
-    redirect("/reservas/nova?erro=cliente_inativo");
+    voltarComErro("cliente_inativo", formData);
   }
 
   const { error } = await supabase
@@ -146,8 +182,16 @@ async function salvarReserva(formData: FormData) {
       status: "reservado",
     });
 
+  if (error?.code === "23P01") {
+    voltarComErro("conflito", formData);
+  }
+
+  if (error?.code === "23514") {
+    voltarComErro("dados_invalidos", formData);
+  }
+
   if (error) {
-    redirect("/reservas/nova?erro=reserva");
+    voltarComErro("reserva", formData);
   }
 
   revalidatePath("/agenda");
@@ -165,6 +209,7 @@ async function FormularioNovaReserva({
   searchParams: Promise<Parametros>;
 }) {
   const params = await searchParams;
+
   const supabase = await createClient();
 
   const { data: authData, error: authError } =
@@ -195,16 +240,30 @@ async function FormularioNovaReserva({
   }
 
   const mensagensErro: Record<string, string> = {
-    cliente_invalido: "Selecione um cliente válido.",
-    cliente_inativo: "O cliente está inativo ou indisponível.",
-    verificacao: "Não foi possível verificar o cliente.",
-    modalidade: "Selecione a recorrência da reserva.",
-    data: "Informe uma data válida para a reserva avulsa.",
-    domingo: "O Arena não possui agendamentos aos domingos.",
-    dia: "Selecione um dia da semana.",
-    horario: "Informe horários válidos. O horário final deve ser posterior ao inicial.",
-    tipo: "Selecione um tipo válido.",
-    reserva: "Não foi possível salvar a reserva. Confira os dados e tente novamente.",
+    cliente_invalido:
+      "Selecione um cliente válido.",
+    cliente_inativo:
+      "O cliente está inativo ou indisponível.",
+    verificacao:
+      "Não foi possível verificar o cliente.",
+    modalidade:
+      "Selecione a recorrência da reserva.",
+    data:
+      "Informe uma data válida para a reserva avulsa.",
+    domingo:
+      "O Arena não possui agendamentos aos domingos.",
+    dia:
+      "Selecione um dia da semana.",
+    horario:
+      "Informe horários válidos. O horário final deve ser posterior ao inicial.",
+    tipo:
+      "Selecione um tipo válido.",
+    conflito:
+      "Já existe uma reserva neste intervalo. Escolha outro horário.",
+    dados_invalidos:
+      "Os dados da reserva são inválidos. Confira a data e os horários.",
+    reserva:
+      "Não foi possível salvar a reserva. Confira os dados e tente novamente.",
   };
 
   const mensagemErro =
@@ -214,11 +273,74 @@ async function FormularioNovaReserva({
 
   const semClientes = !clientes || clientes.length === 0;
 
+  const modalidade =
+    params.modalidade === "avulso"
+      ? "avulso"
+      : "fixo";
+
+  const clienteSelecionado =
+    clientes?.some(
+      (cliente) =>
+        String(cliente.id) === params.cliente_id
+    )
+      ? String(params.cliente_id)
+      : "";
+
+  const diaSelecionado =
+    typeof params.dia_semana === "string" &&
+    diasSemana.slice(1).includes(params.dia_semana)
+      ? params.dia_semana
+      : "";
+
+  const dataSelecionada =
+    typeof params.data === "string" &&
+    diaDaData(params.data)
+      ? params.data
+      : "";
+
+  const formatoHora = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+  const horaInicio =
+    typeof params.hora_inicio === "string" &&
+    formatoHora.test(params.hora_inicio)
+      ? params.hora_inicio
+      : "";
+
+  const horaFim =
+    typeof params.hora_fim === "string" &&
+    formatoHora.test(params.hora_fim)
+      ? params.hora_fim
+      : "";
+
+  const tipoSelecionado =
+    typeof params.tipo === "string" &&
+    ["a_definir", "diaria", "escolinha", "evento"].includes(
+      params.tipo
+    )
+      ? params.tipo
+      : "a_definir";
+
   return (
     <div>
       {mensagemErro && (
-        <div className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm font-semibold text-red-300">
-          {mensagemErro}
+        <div
+          role="alert"
+          className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-5"
+        >
+          <h3 className="font-bold text-red-300">
+            {params.erro === "conflito"
+              ? "Horário indisponível!"
+              : "Não foi possível concluir o agendamento"}
+          </h3>
+
+          <p className="mt-2 text-sm text-red-200">
+            {mensagemErro}
+          </p>
+
+          <p className="mt-3 text-xs text-red-200/60">
+            Os dados válidos preenchidos foram preservados.
+            Corrija o campo necessário e tente novamente.
+          </p>
         </div>
       )}
 
@@ -239,23 +361,34 @@ async function FormularioNovaReserva({
 
       <form
         action={salvarReserva}
+        key={JSON.stringify(params)}
         className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
       >
         <div>
-          <label className="mb-2 block text-sm font-semibold">
+          <label
+            htmlFor="cliente"
+            className="mb-2 block text-sm font-semibold"
+          >
             Cliente
           </label>
 
           <select
+            id="cliente"
             name="cliente_id"
             required
+            defaultValue={clienteSelecionado}
             disabled={semClientes}
             className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20] disabled:opacity-50"
           >
-            <option value="">Selecione o cliente</option>
+            <option value="">
+              Selecione o cliente
+            </option>
 
             {clientes?.map((cliente) => (
-              <option key={cliente.id} value={cliente.id}>
+              <option
+                key={cliente.id}
+                value={cliente.id}
+              >
                 {cliente.nome}
               </option>
             ))}
@@ -276,7 +409,7 @@ async function FormularioNovaReserva({
             type="radio"
             name="modalidade"
             value="fixo"
-            defaultChecked
+            defaultChecked={modalidade === "fixo"}
             className="peer/fixo h-5 w-5 accent-[#f47b20]"
           />
 
@@ -298,6 +431,7 @@ async function FormularioNovaReserva({
             type="radio"
             name="modalidade"
             value="avulso"
+            defaultChecked={modalidade === "avulso"}
             className="peer/avulso h-5 w-5 accent-[#f47b20]"
           />
 
@@ -315,13 +449,17 @@ async function FormularioNovaReserva({
           </label>
 
           <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/fixo:block">
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="dia-semana"
+              className="mb-2 block text-sm font-semibold"
+            >
               Dia da semana
             </label>
 
             <select
+              id="dia-semana"
               name="dia_semana"
-              defaultValue=""
+              defaultValue={diaSelecionado}
               className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
             >
               <option value="">Selecione o dia</option>
@@ -335,13 +473,18 @@ async function FormularioNovaReserva({
           </div>
 
           <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/avulso:block">
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="data-reserva"
+              className="mb-2 block text-sm font-semibold"
+            >
               Data da reserva
             </label>
 
             <input
+              id="data-reserva"
               type="date"
               name="data"
+              defaultValue={dataSelecionada}
               className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
             />
 
@@ -353,28 +496,48 @@ async function FormularioNovaReserva({
 
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="hora-inicio"
+              className="mb-2 block text-sm font-semibold"
+            >
               Horário inicial
             </label>
 
             <input
+              id="hora-inicio"
               type="time"
               name="hora_inicio"
+              defaultValue={horaInicio}
               required
-              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+              className={`w-full rounded-xl border bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20] ${
+                params.erro === "conflito" ||
+                params.erro === "horario"
+                  ? "border-red-500/50"
+                  : "border-white/10"
+              }`}
             />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold">
+            <label
+              htmlFor="hora-fim"
+              className="mb-2 block text-sm font-semibold"
+            >
               Horário final
             </label>
 
             <input
+              id="hora-fim"
               type="time"
               name="hora_fim"
+              defaultValue={horaFim}
               required
-              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+              className={`w-full rounded-xl border bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20] ${
+                params.erro === "conflito" ||
+                params.erro === "horario"
+                  ? "border-red-500/50"
+                  : "border-white/10"
+              }`}
             />
 
             <p className="mt-2 text-xs text-white/40">
@@ -384,12 +547,17 @@ async function FormularioNovaReserva({
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-semibold">
+          <label
+            htmlFor="tipo-reserva"
+            className="mb-2 block text-sm font-semibold"
+          >
             Tipo
           </label>
 
           <select
+            id="tipo-reserva"
             name="tipo"
+            defaultValue={tipoSelecionado}
             required
             className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
           >
@@ -419,6 +587,15 @@ async function FormularioNovaReserva({
           >
             Cancelar
           </Link>
+
+          {mensagemErro && (
+            <Link
+              href="/reservas/nova"
+              className="rounded-xl border border-white/10 px-6 py-3 text-center text-sm font-semibold text-white/50 transition hover:text-white"
+            >
+              Limpar formulário
+            </Link>
+          )}
         </div>
       </form>
     </div>
