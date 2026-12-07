@@ -9,6 +9,38 @@ type Parametros = {
   erro?: string;
 };
 
+const diasSemana = [
+  "domingo",
+  "segunda",
+  "terca",
+  "quarta",
+  "quinta",
+  "sexta",
+  "sabado",
+];
+
+function diaDaData(valor: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+    return null;
+  }
+
+  const data = new Date(`${valor}T00:00:00Z`);
+
+  if (
+    Number.isNaN(data.getTime()) ||
+    data.toISOString().slice(0, 10) !== valor
+  ) {
+    return null;
+  }
+
+  return diasSemana[data.getUTCDay()];
+}
+
+function minutos(hora: string) {
+  const partes = hora.split(":");
+  return Number(partes[0]) * 60 + Number(partes[1]);
+}
+
 async function atualizarReserva(formData: FormData) {
   "use server";
 
@@ -23,29 +55,92 @@ async function atualizarReserva(formData: FormData) {
 
   const id = Number(formData.get("id"));
   const cliente_id = Number(formData.get("cliente_id"));
-  const dia_semana = String(formData.get("dia_semana"));
+  const modalidade = String(formData.get("modalidade"));
   const hora_inicio = String(formData.get("hora_inicio"));
   const hora_fim = String(formData.get("hora_fim"));
   const tipo = String(formData.get("tipo"));
-  const recorrente = formData.get("recorrente") === "on";
 
   if (!Number.isSafeInteger(id) || id <= 0) {
     redirect("/agenda");
   }
 
-  if (!Number.isSafeInteger(cliente_id) || cliente_id <= 0) {
-    redirect(`/reservas/${id}/editar?erro=cliente_invalido`);
+  const pagina = `/reservas/${id}/editar`;
+
+  if (
+    !Number.isSafeInteger(cliente_id) ||
+    cliente_id <= 0
+  ) {
+    redirect(`${pagina}?erro=cliente_invalido`);
+  }
+
+  if (modalidade !== "fixo" && modalidade !== "avulso") {
+    redirect(`${pagina}?erro=modalidade`);
+  }
+
+  const recorrente = modalidade === "fixo";
+
+  let dia_semana = String(formData.get("dia_semana"));
+  let data: string | null = null;
+
+  if (!recorrente) {
+    const dataInformada = String(formData.get("data"));
+    const diaCalculado = diaDaData(dataInformada);
+
+    if (!diaCalculado) {
+      redirect(`${pagina}?erro=data`);
+    }
+
+    if (diaCalculado === "domingo") {
+      redirect(`${pagina}?erro=domingo`);
+    }
+
+    data = dataInformada;
+    dia_semana = diaCalculado;
+  }
+
+  if (!diasSemana.slice(1).includes(dia_semana)) {
+    redirect(`${pagina}?erro=dia`);
+  }
+
+  const formatoHora = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+  if (
+    !formatoHora.test(hora_inicio) ||
+    !formatoHora.test(hora_fim)
+  ) {
+    redirect(`${pagina}?erro=horario`);
+  }
+
+  const inicio = minutos(hora_inicio);
+
+  const fim =
+    hora_fim === "00:00"
+      ? 1440
+      : minutos(hora_fim);
+
+  if (inicio >= fim || hora_inicio === hora_fim) {
+    redirect(`${pagina}?erro=horario`);
+  }
+
+  if (
+    !["a_definir", "diaria", "escolinha", "evento"].includes(tipo)
+  ) {
+    redirect(`${pagina}?erro=tipo`);
   }
 
   const { data: reservaAtual, error: erroReserva } =
     await supabase
       .from("reservas")
-      .select("id, cliente_id")
+      .select("id, cliente_id, status")
       .eq("id", id)
       .maybeSingle();
 
   if (erroReserva || !reservaAtual) {
-    redirect(`/reservas/${id}/editar?erro=verificacao`);
+    redirect(`${pagina}?erro=verificacao`);
+  }
+
+  if (reservaAtual.status !== "reservado") {
+    redirect(`${pagina}?erro=cancelada`);
   }
 
   if (cliente_id !== reservaAtual.cliente_id) {
@@ -57,18 +152,19 @@ async function atualizarReserva(formData: FormData) {
         .maybeSingle();
 
     if (erroCliente) {
-      redirect(`/reservas/${id}/editar?erro=verificacao`);
+      redirect(`${pagina}?erro=verificacao`);
     }
 
-    if (!cliente || !cliente.ativo) {
-      redirect(`/reservas/${id}/editar?erro=cliente_inativo`);
+    if (!cliente || cliente.ativo !== true) {
+      redirect(`${pagina}?erro=cliente_inativo`);
     }
   }
 
-  const { data, error } = await supabase
+  const { data: atualizada, error } = await supabase
     .from("reservas")
     .update({
       cliente_id,
+      data,
       dia_semana,
       hora_inicio,
       hora_fim,
@@ -76,15 +172,21 @@ async function atualizarReserva(formData: FormData) {
       recorrente,
     })
     .eq("id", id)
+    .eq("status", "reservado")
     .eq("cliente_id", reservaAtual.cliente_id)
     .select("id")
     .maybeSingle();
 
-  if (error || !data) {
-    redirect(`/reservas/${id}/editar?erro=atualizacao`);
+  if (error || !atualizada) {
+    redirect(`${pagina}?erro=atualizacao`);
   }
 
   revalidatePath("/agenda");
+
+  if (data) {
+    redirect(`/agenda?semana=${data}`);
+  }
+
   redirect("/agenda");
 }
 
@@ -108,10 +210,9 @@ async function cancelarReserva(formData: FormData) {
 
   const { data, error } = await supabase
     .from("reservas")
-    .update({
-      status: "cancelado",
-    })
+    .update({ status: "cancelado" })
     .eq("id", id)
+    .eq("status", "reservado")
     .select("id")
     .maybeSingle();
 
@@ -121,6 +222,7 @@ async function cancelarReserva(formData: FormData) {
 
   revalidatePath("/agenda");
   revalidatePath("/reservas/canceladas");
+
   redirect("/agenda");
 }
 
@@ -149,13 +251,22 @@ async function FormularioEditarReserva({
     redirect("/agenda");
   }
 
-  const { data: reserva, error: reservaError } = await supabase
-    .from("reservas")
-    .select(
-      "id, cliente_id, dia_semana, hora_inicio, hora_fim, tipo, recorrente, status"
-    )
-    .eq("id", reservaId)
-    .single();
+  const { data: reserva, error: reservaError } =
+    await supabase
+      .from("reservas")
+      .select(`
+        id,
+        cliente_id,
+        data,
+        dia_semana,
+        hora_inicio,
+        hora_fim,
+        tipo,
+        recorrente,
+        status
+      `)
+      .eq("id", reservaId)
+      .single();
 
   if (reservaError || !reserva) {
     return (
@@ -174,11 +285,16 @@ async function FormularioEditarReserva({
     );
   }
 
-  const { data: clientes, error: clientesError } = await supabase
-    .from("clientes")
-    .select("id, nome, ativo")
-    .or(`ativo.eq.true,id.eq.${reserva.cliente_id}`)
-    .order("nome", { ascending: true });
+  if (reserva.status !== "reservado") {
+    redirect("/reservas/canceladas");
+  }
+
+  const { data: clientes, error: clientesError } =
+    await supabase
+      .from("clientes")
+      .select("id, nome, ativo")
+      .or(`ativo.eq.true,id.eq.${reserva.cliente_id}`)
+      .order("nome", { ascending: true });
 
   if (clientesError) {
     return (
@@ -194,17 +310,32 @@ async function FormularioEditarReserva({
     (cliente) => cliente.id === reserva.cliente_id
   );
 
-  const clienteAtualInativo = clienteAtual?.ativo === false;
+  const clienteAtualInativo =
+    clienteAtual?.ativo === false;
 
   const mensagensErro: Record<string, string> = {
     cliente_invalido:
       "Selecione um cliente válido.",
     cliente_inativo:
-      "Não é possível transferir uma reserva para um cliente inativo.",
+      "Não é possível transferir a reserva para um cliente inativo.",
     verificacao:
       "Não foi possível verificar os dados da reserva.",
+    modalidade:
+      "Selecione a recorrência da reserva.",
+    data:
+      "Informe uma data válida para a reserva avulsa.",
+    domingo:
+      "O Arena não possui agendamentos aos domingos.",
+    dia:
+      "Selecione um dia da semana.",
+    horario:
+      "Informe horários válidos. O horário final deve ser posterior ao inicial.",
+    tipo:
+      "Selecione um tipo válido.",
+    cancelada:
+      "Esta reserva já está cancelada.",
     atualizacao:
-      "Não foi possível salvar as alterações. Atualize a página e tente novamente.",
+      "Não foi possível salvar as alterações.",
     cancelamento:
       "Não foi possível cancelar a reserva.",
   };
@@ -239,7 +370,11 @@ async function FormularioEditarReserva({
         action={atualizarReserva}
         className="space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8"
       >
-        <input type="hidden" name="id" value={reserva.id} />
+        <input
+          type="hidden"
+          name="id"
+          value={reserva.id}
+        />
 
         <div>
           <label className="mb-2 block text-sm font-semibold">
@@ -266,25 +401,101 @@ async function FormularioEditarReserva({
           </p>
         </div>
 
-        <div>
-          <label className="mb-2 block text-sm font-semibold">
-            Dia da semana
+        <fieldset className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-4 rounded-xl border border-white/10 bg-black/20 p-5">
+          <legend className="px-2 text-sm font-semibold">
+            Recorrência do horário
+          </legend>
+
+          <input
+            id="modalidade-fixo"
+            type="radio"
+            name="modalidade"
+            value="fixo"
+            defaultChecked={reserva.recorrente === true}
+            className="peer/fixo h-5 w-5 accent-[#f47b20]"
+          />
+
+          <label
+            htmlFor="modalidade-fixo"
+            className="cursor-pointer"
+          >
+            <span className="block font-semibold">
+              Horário fixo semanal
+            </span>
+
+            <span className="text-xs text-white/40">
+              Repete-se todas as semanas.
+            </span>
           </label>
 
-          <select
-            name="dia_semana"
-            required
-            defaultValue={reserva.dia_semana}
-            className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+          <input
+            id="modalidade-avulso"
+            type="radio"
+            name="modalidade"
+            value="avulso"
+            defaultChecked={reserva.recorrente !== true}
+            className="peer/avulso h-5 w-5 accent-[#f47b20]"
+          />
+
+          <label
+            htmlFor="modalidade-avulso"
+            className="cursor-pointer"
           >
-            <option value="segunda">Segunda-feira</option>
-            <option value="terca">Terça-feira</option>
-            <option value="quarta">Quarta-feira</option>
-            <option value="quinta">Quinta-feira</option>
-            <option value="sexta">Sexta-feira</option>
-            <option value="sabado">Sábado</option>
-          </select>
-        </div>
+            <span className="block font-semibold">
+              Horário avulso
+            </span>
+
+            <span className="text-xs text-white/40">
+              Reserva para uma única data.
+            </span>
+          </label>
+
+          <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/fixo:block">
+            <label className="mb-2 block text-sm font-semibold">
+              Dia da semana
+            </label>
+
+            <select
+              name="dia_semana"
+              defaultValue={reserva.dia_semana}
+              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+            >
+              <option value="segunda">Segunda-feira</option>
+              <option value="terca">Terça-feira</option>
+              <option value="quarta">Quarta-feira</option>
+              <option value="quinta">Quinta-feira</option>
+              <option value="sexta">Sexta-feira</option>
+              <option value="sabado">Sábado</option>
+            </select>
+          </div>
+
+          <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/avulso:block">
+            <label className="mb-2 block text-sm font-semibold">
+              Data da reserva
+            </label>
+
+            <input
+              type="date"
+              name="data"
+              defaultValue={reserva.data ?? ""}
+              className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
+            />
+
+            <p className="mt-2 text-xs text-white/40">
+              O dia da semana será identificado automaticamente.
+            </p>
+          </div>
+        </fieldset>
+
+        {reserva.recorrente && (
+          <div className="rounded-xl border border-[#f47b20]/20 bg-[#f47b20]/[0.05] p-4">
+            <p className="text-xs font-medium text-[#f47b20]">
+              Atenção: alterações em um horário fixo
+              modificam a reserva semanal, e não apenas
+              uma ocorrência específica.
+            </p>
+          </div>
+        )}
 
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
@@ -313,6 +524,10 @@ async function FormularioEditarReserva({
               defaultValue={reserva.hora_fim?.slice(0, 5)}
               className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]"
             />
+
+            <p className="mt-2 text-xs text-white/40">
+              Para meia-noite, informe 00:00.
+            </p>
           </div>
         </div>
 
@@ -332,23 +547,12 @@ async function FormularioEditarReserva({
             <option value="escolinha">Escolinha</option>
             <option value="evento">Evento</option>
           </select>
+
+          <p className="mt-2 text-xs text-white/40">
+            A modalidade Diária pode ser utilizada tanto
+            em horários fixos quanto avulsos.
+          </p>
         </div>
-
-        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-4">
-          <input
-            type="checkbox"
-            name="recorrente"
-            defaultChecked={Boolean(reserva.recorrente)}
-            className="h-5 w-5 accent-[#f47b20]"
-          />
-
-          <div>
-            <p className="font-semibold">Horário fixo</p>
-            <p className="text-sm text-white/40">
-              Marque se essa reserva se repete semanalmente.
-            </p>
-          </div>
-        </label>
 
         <div className="flex flex-col gap-3 pt-3 sm:flex-row">
           <button
@@ -373,11 +577,20 @@ async function FormularioEditarReserva({
         </h3>
 
         <p className="mt-1 text-sm text-white/40">
-          A reserva deixará de aparecer na agenda, mas permanecerá registrada no sistema.
+          {reserva.recorrente
+            ? "O horário fixo deixará de aparecer em todas as semanas, mas permanecerá registrado no histórico."
+            : "A reserva deixará de aparecer na agenda, mas permanecerá registrada no histórico."}
         </p>
 
-        <form action={cancelarReserva} className="mt-5">
-          <input type="hidden" name="id" value={reserva.id} />
+        <form
+          action={cancelarReserva}
+          className="mt-5"
+        >
+          <input
+            type="hidden"
+            name="id"
+            value={reserva.id}
+          />
 
           <button
             type="submit"
