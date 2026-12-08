@@ -21,7 +21,7 @@ const modulos = [
       "Gerencie locações do campo, área coberta e estrutura de apoio para festas e confraternizações.",
     acao: "Gerenciar locações",
     href: "/eventos/particulares",
-    disponivel: false,
+    disponivel: true,
   },
   {
     icone: "🧮",
