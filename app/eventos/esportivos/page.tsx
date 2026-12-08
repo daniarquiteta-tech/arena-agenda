@@ -1158,14 +1158,35 @@ async function ConteudoEventos({
                     </p>
                   </div>
 
-                  {reserva?.data && (
-                    <Link
-                      href={`/agenda?semana=${reserva.data}&espaco=campo`}
-                      className="mt-5 inline-block text-sm font-semibold text-white/60 hover:text-[#f47b20]"
-                    >
-                      Consultar na agenda →
-                    </Link>
-                  )}
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    {reserva?.status === "reservado" && (
+                      <Link
+                        href={`/eventos/${evento.id}/editar`}
+                        className="rounded-xl bg-[#f47b20] px-5 py-3 text-sm font-bold text-black transition hover:opacity-90"
+                      >
+                        Editar evento
+                      </Link>
+                    )}
+
+                    {cancelado && (
+                      <Link
+                        href={`/eventos/${evento.id}/editar`}
+                        className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-white/60 transition hover:border-[#f47b20]/50"
+                      >
+                        Consultar histórico
+                      </Link>
+                    )}
+
+                    {reserva?.data &&
+                      reserva.status === "reservado" && (
+                      <Link
+                        href={`/agenda?semana=${reserva.data}&espaco=campo`}
+                        className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-white/60 transition hover:border-[#f47b20]/50 hover:text-[#f47b20]"
+                      >
+                        Consultar na agenda →
+                      </Link>
+                    )}
+                  </div>
                 </div>
               );
             })}
