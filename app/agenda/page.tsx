@@ -18,6 +18,12 @@ type Parametros = {
   espaco?: string;
 };
 
+type Evento = {
+  id: number;
+  nome: string;
+  categoria: string;
+};
+
 type Reserva = {
   id: number;
   data: string | null;
@@ -32,6 +38,10 @@ type Reserva = {
   clientes:
     | { nome: string }
     | { nome: string }[]
+    | null;
+  eventos:
+    | Evento
+    | Evento[]
     | null;
 };
 
@@ -52,13 +62,19 @@ function dataAtualArena() {
 
 function adicionarDias(data: Date, quantidade: number) {
   const novaData = new Date(data);
-  novaData.setUTCDate(novaData.getUTCDate() + quantidade);
+
+  novaData.setUTCDate(
+    novaData.getUTCDate() + quantidade
+  );
+
   return novaData;
 }
 
 function inicioSemana(data: Date) {
   const dia = data.getUTCDay();
-  const deslocamento = dia === 0 ? -6 : 1 - dia;
+
+  const deslocamento =
+    dia === 0 ? -6 : 1 - dia;
 
   return adicionarDias(data, deslocamento);
 }
@@ -121,6 +137,18 @@ function nomeCliente(reserva: Reserva) {
   return reserva.clientes.nome;
 }
 
+function obterEvento(reserva: Reserva) {
+  if (!reserva.eventos) {
+    return null;
+  }
+
+  if (Array.isArray(reserva.eventos)) {
+    return reserva.eventos[0] ?? null;
+  }
+
+  return reserva.eventos;
+}
+
 function formatarHora(hora: string) {
   return hora?.slice(0, 5);
 }
@@ -140,6 +168,59 @@ function formatarTipo(tipo: string | null) {
 
   return tipos[tipo] ?? tipo;
 }
+
+function identificarModalidade(reserva: Reserva) {
+  const evento = obterEvento(reserva);
+
+  if (
+    evento?.categoria === "esportivo" ||
+    reserva.tipo === "evento_esportivo"
+  ) {
+    return "esportivo";
+  }
+
+  if (
+    evento?.categoria === "particular" ||
+    reserva.tipo === "evento_particular"
+  ) {
+    return "particular";
+  }
+
+  if (
+    reserva.ocupa_area_coberta &&
+    !reserva.ocupa_campo
+  ) {
+    return "particular";
+  }
+
+  return "convencional";
+}
+
+const estilos = {
+  convencional: {
+    texto: "text-[#f47b20]",
+    borda: "border-l-[#f47b20]",
+    etiqueta: "bg-[#f47b20]/10 text-[#f47b20]",
+    botao: "hover:border-[#f47b20]/60 hover:text-[#f47b20]",
+    fundo: "bg-[#0f0f0f]",
+  },
+
+  particular: {
+    texto: "text-blue-400",
+    borda: "border-l-blue-400",
+    etiqueta: "bg-blue-500/10 text-blue-400",
+    botao: "hover:border-blue-500/60 hover:text-blue-400",
+    fundo: "bg-blue-500/[0.035]",
+  },
+
+  esportivo: {
+    texto: "text-purple-400",
+    borda: "border-l-purple-400",
+    etiqueta: "bg-purple-500/10 text-purple-400",
+    botao: "hover:border-purple-500/60 hover:text-purple-400",
+    fundo: "bg-purple-500/[0.035]",
+  },
+};
 
 async function Agenda({
   searchParams,
@@ -208,6 +289,11 @@ async function Agenda({
       ocupa_area_coberta,
       clientes (
         nome
+      ),
+      eventos (
+        id,
+        nome,
+        categoria
       )
     `)
     .eq("status", "reservado")
@@ -230,7 +316,8 @@ async function Agenda({
     );
   }
 
-  const reservas = (data ?? []) as unknown as Reserva[];
+  const reservas =
+    (data ?? []) as unknown as Reserva[];
 
   const totalCampo = reservas.filter(
     (r) => r.ocupa_campo
@@ -261,6 +348,7 @@ async function Agenda({
 
   return (
     <div className="space-y-6">
+
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
         <div className="flex items-center justify-between gap-3">
           <Link
@@ -334,6 +422,11 @@ async function Agenda({
                 segunda,
                 filtro.valor
               )}
+              aria-current={
+                espaco === filtro.valor
+                  ? "page"
+                  : undefined
+              }
               className={`rounded-xl border px-4 py-3 text-sm font-semibold transition ${
                 espaco === filtro.valor
                   ? filtro.valor === "area"
@@ -347,21 +440,37 @@ async function Agenda({
           ))}
         </div>
 
-        <div className="mt-5 flex flex-wrap gap-5">
-          <div className="flex items-center gap-2">
-            <span className="h-3 w-3 rounded-full bg-[#f47b20]" />
+        <div className="mt-5 border-t border-white/10 pt-5">
+          <p className="mb-3 text-xs font-semibold text-white/40">
+            Identificação dos agendamentos
+          </p>
 
-            <span className="text-xs text-white/50">
-              Campo society
-            </span>
-          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
 
-          <div className="flex items-center gap-2">
-            <span className="h-3 w-3 rounded-full bg-blue-400" />
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-[#f47b20]" />
 
-            <span className="text-xs text-white/50">
-              Área coberta e copa
-            </span>
+              <span className="text-xs text-white/60">
+                Reservas convencionais
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-blue-400" />
+
+              <span className="text-xs text-white/60">
+                Eventos particulares
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-purple-400" />
+
+              <span className="text-xs text-white/60">
+                Eventos esportivos
+              </span>
+            </div>
+
           </div>
         </div>
       </div>
@@ -431,37 +540,55 @@ async function Agenda({
                 </h2>
 
                 {ehHoje && (
-                  <span className="rounded-full bg-black/15 px-3 py-1 text-xs font-bold text-black">
+                  <span
+                    className={`rounded-full bg-black/15 px-3 py-1 text-xs font-bold ${
+                      espaco === "area"
+                        ? "text-white"
+                        : "text-black"
+                    }`}
+                  >
                     HOJE
                   </span>
                 )}
               </div>
 
               <div className="space-y-4 p-4">
+
                 {reservasDoDia.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/10 px-5 py-8 text-center text-sm text-white/30">
                     Sem reservas neste espaço
                   </div>
                 ) : (
                   reservasDoDia.map((reserva) => {
-                    const somenteArea =
-                      reserva.ocupa_area_coberta &&
-                      !reserva.ocupa_campo;
+
+                    const evento = obterEvento(reserva);
+
+                    const modalidade =
+                      identificarModalidade(reserva);
+
+                    const estilo =
+                      estilos[modalidade];
+
+                    const ehEvento =
+                      modalidade !== "convencional";
+
+                    const eventoSemVinculo =
+                      ehEvento && !evento;
+
+                    const titulo =
+                      evento?.nome ??
+                      nomeCliente(reserva);
 
                     return (
                       <div
                         key={reserva.id}
-                        className="rounded-xl border border-white/10 bg-[#0f0f0f] p-5"
+                        className={`rounded-xl border border-white/10 border-l-4 p-5 ${estilo.borda} ${estilo.fundo}`}
                       >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0">
-                            <p
-                              className={`text-lg font-bold ${
-                                somenteArea
-                                  ? "text-blue-400"
-                                  : "text-[#f47b20]"
-                              }`}
-                            >
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+
+                          <div className="min-w-0 flex-1">
+
+                            <p className={`text-lg font-bold ${estilo.texto}`}>
                               {formatarHora(
                                 reserva.hora_inicio
                               )}{" "}
@@ -472,37 +599,68 @@ async function Agenda({
                             </p>
 
                             <p className="mt-3 break-words text-lg font-bold text-white">
-                              {nomeCliente(reserva)}
+                              {titulo}
                             </p>
 
-                            <p className="mt-1 text-sm text-white/40">
-                              {formatarTipo(
-                                reserva.tipo
-                              )}
-                            </p>
+                            {evento && (
+                              <p className="mt-1 break-words text-sm text-white/50">
+                                {modalidade === "esportivo"
+                                  ? "Organizador: "
+                                  : "Contratante: "}
+
+                                {nomeCliente(reserva)}
+                              </p>
+                            )}
+
+                            {!ehEvento && (
+                              <p className="mt-1 text-sm text-white/40">
+                                {formatarTipo(
+                                  reserva.tipo
+                                )}
+                              </p>
+                            )}
+
+                            {ehEvento && (
+                              <div className="mt-3">
+                                <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${estilo.etiqueta}`}>
+                                  {modalidade === "esportivo"
+                                    ? "EVENTO ESPORTIVO"
+                                    : "EVENTO PARTICULAR"}
+                                </span>
+                              </div>
+                            )}
+
+                            {eventoSemVinculo && (
+                              <p className="mt-2 text-xs text-yellow-400">
+                                Dados complementares do evento indisponíveis.
+                              </p>
+                            )}
 
                             <div className="mt-4 flex flex-wrap gap-2">
+
                               {reserva.ocupa_campo && (
-                                <span className="rounded-full bg-[#f47b20]/10 px-3 py-1 text-xs font-semibold text-[#f47b20]">
+                                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/60">
                                   CAMPO
                                 </span>
                               )}
 
                               {reserva.ocupa_area_coberta && (
-                                <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs font-semibold text-blue-400">
+                                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/60">
                                   ÁREA COBERTA
                                 </span>
                               )}
+
                             </div>
                           </div>
 
                           <div className="flex shrink-0 flex-col items-end gap-3">
+
                             {reserva.recorrente ? (
                               <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/50">
                                 FIXO
                               </span>
                             ) : reserva.data ? (
-                              <span className="rounded-full bg-[#f47b20]/10 px-3 py-1 text-xs font-medium text-[#f47b20]">
+                              <span className={`rounded-full px-3 py-1 text-xs font-medium ${estilo.etiqueta}`}>
                                 AVULSO
                               </span>
                             ) : (
@@ -511,12 +669,22 @@ async function Agenda({
                               </span>
                             )}
 
-                            {reserva.ocupa_area_coberta ||
-                            reserva.tipo === "evento_esportivo" ||
-                            reserva.tipo === "evento_particular" ? (
+                            {evento ? (
                               <Link
-                                href="/eventos"
-                                className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
+                                href={`/eventos/${evento.id}/editar`}
+                                className={`rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition ${estilo.botao}`}
+                              >
+                                Editar evento
+                              </Link>
+                            ) : ehEvento ||
+                                reserva.ocupa_area_coberta ? (
+                              <Link
+                                href={
+                                  modalidade === "esportivo"
+                                    ? "/eventos/esportivos"
+                                    : "/eventos/particulares"
+                                }
+                                className={`rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition ${estilo.botao}`}
                               >
                                 Ver eventos
                               </Link>
@@ -528,6 +696,7 @@ async function Agenda({
                                 Editar
                               </Link>
                             )}
+
                           </div>
                         </div>
                       </div>
@@ -573,18 +742,21 @@ export default function AgendaPage({
 
       <section className="mx-auto max-w-7xl px-6 py-12">
         <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+
           <div>
             <h2 className="text-4xl font-black sm:text-5xl">
               Horários da semana
             </h2>
 
             <p className="mt-3 text-lg text-white/50">
-              Consulte as reservas do campo society
-              e da área coberta do Arena.
+              Consulte as reservas e os eventos
+              do campo society e da área coberta
+              do Arena.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
+
             <Link
               href="/reservas/canceladas"
               className="rounded-xl border border-white/10 px-5 py-3 text-center text-sm font-semibold text-white/70 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
@@ -605,6 +777,7 @@ export default function AgendaPage({
             >
               + Nova reserva
             </Link>
+
           </div>
         </div>
 
