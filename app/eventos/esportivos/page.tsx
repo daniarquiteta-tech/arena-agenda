@@ -4,11 +4,14 @@ import { revalidatePath } from "next/cache";
 import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
+import ValoresEventoEsportivo from "@/components/valores-evento-esportivo";
 
 const caminho = "/eventos/esportivos";
 
 const campo =
   "w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]";
+
+const rotulo = "mb-2 block text-sm font-semibold";
 
 type Parametros = {
   erro?: string;
@@ -73,6 +76,12 @@ function moeda(valor: number) {
   });
 }
 
+function formatarData(data: string | null) {
+  return data
+    ? data.split("-").reverse().join("/")
+    : "Sem data";
+}
+
 function texto(formData: FormData, nome: string) {
   const valor = formData.get(nome);
 
@@ -128,29 +137,20 @@ async function salvarEvento(formData: FormData) {
   const modo = texto(formData, "modo");
   const nome = texto(formData, "nome");
   const data = texto(formData, "data");
-
-  const horaInicio = texto(
-    formData,
-    "hora_inicio"
-  );
-
-  const horaFim = texto(
-    formData,
-    "hora_fim"
-  );
+  const horaInicio = texto(formData, "hora_inicio");
+  const horaFim = texto(formData, "hora_fim");
 
   const tarifaInformada = texto(
     formData,
     "valor_hora"
   );
 
-  const valorHora = Number(tarifaInformada);
-
   const descontoInformado = texto(
     formData,
     "desconto"
   );
 
+  const valorHora = Number(tarifaInformada);
   const desconto = Number(descontoInformado);
 
   const contratoStatus = texto(
@@ -173,10 +173,7 @@ async function salvarEvento(formData: FormData) {
   let novoTelefone: string | null = null;
   let novaOrganizacao: string | null = null;
 
-  if (
-    modo !== "existente" &&
-    modo !== "novo"
-  ) {
+  if (modo !== "existente" && modo !== "novo") {
     voltarComErro("modo", formData);
   }
 
@@ -203,40 +200,24 @@ async function salvarEvento(formData: FormData) {
     ).replace(/\D/g, "");
 
     novaOrganizacao =
-      texto(
-        formData,
-        "nova_organizacao"
-      ) || null;
+      texto(formData, "nova_organizacao") || null;
 
     if (
       novoNome.length < 2 ||
       novoNome.length > 150
     ) {
-      voltarComErro(
-        "organizador",
-        formData
-      );
+      voltarComErro("organizador", formData);
     }
 
-    if (
-      ![10, 11].includes(
-        novoTelefone.length
-      )
-    ) {
-      voltarComErro(
-        "telefone",
-        formData
-      );
+    if (![10, 11].includes(novoTelefone.length)) {
+      voltarComErro("telefone", formData);
     }
 
     if (
       novaOrganizacao &&
       novaOrganizacao.length > 150
     ) {
-      voltarComErro(
-        "organizacao",
-        formData
-      );
+      voltarComErro("organizacao", formData);
     }
   }
 
@@ -248,11 +229,10 @@ async function salvarEvento(formData: FormData) {
     voltarComErro("data", formData);
   }
 
-  const dataEvento = new Date(
-    `${data}T00:00:00Z`
-  );
-
-  if (dataEvento.getUTCDay() === 0) {
+  if (
+    new Date(`${data}T00:00:00Z`)
+      .getUTCDay() === 0
+  ) {
     voltarComErro("domingo", formData);
   }
 
@@ -290,28 +270,29 @@ async function salvarEvento(formData: FormData) {
     valorHora < 0 ||
     valorHora > 999999 ||
     !Number.isFinite(desconto) ||
-    desconto < 0
+    desconto < 0 ||
+    desconto > 999999
   ) {
     voltarComErro("valores", formData);
   }
 
-  const duracao = (fim - inicio) / 60;
+  const duracaoMinutos = fim - inicio;
 
-  const subtotal =
-    Math.round(
-      duracao * valorHora * 100
-    ) / 100;
+  const subtotalCentavos = Math.round(
+    duracaoMinutos *
+    Math.round(valorHora * 100) / 60
+  );
 
-  if (desconto > subtotal) {
+  const descontoCentavos =
+    Math.round(desconto * 100);
+
+  if (descontoCentavos > subtotalCentavos) {
     voltarComErro("desconto", formData);
   }
 
   if (
-    ![
-      "pendente",
-      "assinado",
-      "dispensado",
-    ].includes(contratoStatus)
+    !["pendente", "assinado", "dispensado"]
+      .includes(contratoStatus)
   ) {
     voltarComErro("contrato", formData);
   }
@@ -324,10 +305,7 @@ async function salvarEvento(formData: FormData) {
   }
 
   if (observacoes.length > 3000) {
-    voltarComErro(
-      "observacoes",
-      formData
-    );
+    voltarComErro("observacoes", formData);
   }
 
   if (clienteId !== null) {
@@ -341,10 +319,7 @@ async function salvarEvento(formData: FormData) {
       .maybeSingle();
 
     if (erroCliente) {
-      voltarComErro(
-        "verificacao",
-        formData
-      );
+      voltarComErro("verificacao", formData);
     }
 
     if (!cliente || cliente.ativo !== true) {
@@ -388,15 +363,12 @@ async function salvarEvento(formData: FormData) {
   }
 
   if (error?.code === "23514") {
-    voltarComErro(
-      "dados_invalidos",
-      formData
-    );
+    voltarComErro("dados_invalidos", formData);
   }
 
   if (error) {
     console.error(
-      "Erro no cadastro de evento:",
+      "Erro no cadastro de evento esportivo:",
       error.code
     );
 
@@ -420,10 +392,8 @@ async function ConteudoEventos({
 
   const supabase = await createClient();
 
-  const {
-    data: authData,
-    error: authError,
-  } = await supabase.auth.getClaims();
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
 
   if (authError || !authData?.claims) {
     redirect("/auth/login");
@@ -436,9 +406,7 @@ async function ConteudoEventos({
     .from("clientes")
     .select("id, nome, organizacao")
     .eq("ativo", true)
-    .order("nome", {
-      ascending: true,
-    });
+    .order("nome", { ascending: true });
 
   const {
     data: eventosData,
@@ -463,9 +431,7 @@ async function ConteudoEventos({
       )
     `)
     .eq("categoria", "esportivo")
-    .order("id", {
-      ascending: false,
-    });
+    .order("id", { ascending: false });
 
   const eventos =
     (eventosData ?? []) as unknown as Evento[];
@@ -484,7 +450,7 @@ async function ConteudoEventos({
     organizacao:
       "Confira o nome da equipe ou organização.",
     duplicado:
-      "Já existe um contato com esse nome ou telefone. Consulte os clientes cadastrados.",
+      "Já existe um contato com esse nome ou telefone. Selecione o cadastro existente.",
     data:
       "Informe uma data válida.",
     domingo:
@@ -522,8 +488,7 @@ async function ConteudoEventos({
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
         <p className="font-semibold text-red-300">
-          Não foi possível carregar o módulo
-          de eventos.
+          Não foi possível carregar os eventos esportivos.
         </p>
       </div>
     );
@@ -537,14 +502,14 @@ async function ConteudoEventos({
   const clienteSelecionado =
     clientes?.some(
       (cliente) =>
-        String(cliente.id) ===
-        params.cliente_id
+        String(cliente.id) === params.cliente_id
     )
       ? params.cliente_id
       : "";
 
   return (
     <div className="space-y-10">
+
       {params.sucesso === "cadastrado" && (
         <div
           role="status"
@@ -555,9 +520,8 @@ async function ConteudoEventos({
           </p>
 
           <p className="mt-2 text-sm text-green-300/80">
-            O organizador foi vinculado
-            ao evento e o horário foi
-            reservado na agenda do campo.
+            O organizador foi vinculado ao evento
+            e o horário foi reservado na agenda do campo.
           </p>
 
           <Link
@@ -587,9 +551,8 @@ async function ConteudoEventos({
           </p>
 
           <p className="mt-3 text-xs text-red-200/60">
-            Os dados principais do evento foram
-            preservados. Por segurança, os dados
-            do novo organizador e as observações
+            Os dados principais foram preservados.
+            Os dados do novo organizador e as observações
             precisam ser preenchidos novamente.
           </p>
         </div>
@@ -606,16 +569,12 @@ async function ConteudoEventos({
           </h3>
 
           <p className="mt-2 text-sm text-white/50">
-            Cadastre X1, campeonatos
-            e competições.
+            Cadastre X1, campeonatos e competições.
           </p>
         </div>
 
         <div>
-          <label
-            htmlFor="nome"
-            className="mb-2 block text-sm font-semibold"
-          >
+          <label htmlFor="nome" className={rotulo}>
             Nome do evento
           </label>
 
@@ -676,8 +635,7 @@ async function ConteudoEventos({
             </span>
 
             <span className="text-xs text-white/40">
-              Utilize um contato que já está
-              cadastrado no sistema.
+              Utilize um contato já cadastrado.
             </span>
           </label>
 
@@ -685,7 +643,7 @@ async function ConteudoEventos({
             <div>
               <label
                 htmlFor="novo-nome"
-                className="mb-2 block text-sm font-semibold"
+                className={rotulo}
               >
                 Nome completo do responsável
               </label>
@@ -693,7 +651,6 @@ async function ConteudoEventos({
               <input
                 id="novo-nome"
                 name="novo_nome"
-                type="text"
                 maxLength={150}
                 placeholder="Nome do organizador"
                 className={campo}
@@ -703,7 +660,7 @@ async function ConteudoEventos({
             <div>
               <label
                 htmlFor="novo-telefone"
-                className="mb-2 block text-sm font-semibold"
+                className={rotulo}
               >
                 Telefone / WhatsApp
               </label>
@@ -725,24 +682,22 @@ async function ConteudoEventos({
             <div>
               <label
                 htmlFor="nova-organizacao"
-                className="mb-2 block text-sm font-semibold"
+                className={rotulo}
               >
-                Equipe ou organização
-                (opcional)
+                Equipe ou organização (opcional)
               </label>
 
               <input
                 id="nova-organizacao"
                 name="nova_organizacao"
-                type="text"
                 maxLength={150}
                 placeholder="Ex.: Organização X1"
                 className={campo}
               />
             </div>
 
-            <div className="rounded-xl border border-[#f47b20]/20 bg-[#f47b20]/[0.05] p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#f47b20]">
+            <div className="rounded-xl border border-purple-500/20 bg-purple-500/[0.05] p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-purple-400">
                 Categoria automática
               </p>
 
@@ -752,18 +707,13 @@ async function ConteudoEventos({
 
               <p className="mt-2 text-xs leading-relaxed text-white/50">
                 O novo contato será cadastrado
-                automaticamente junto com o
-                evento, sem necessidade de
-                sair desta página.
+                automaticamente junto com o evento.
               </p>
             </div>
           </div>
 
           <div className="col-span-2 mt-3 hidden border-t border-white/10 pt-5 peer-checked/existente:block">
-            <label
-              htmlFor="cliente"
-              className="mb-2 block text-sm font-semibold"
-            >
+            <label htmlFor="cliente" className={rotulo}>
               Organizador cadastrado
             </label>
 
@@ -792,8 +742,7 @@ async function ConteudoEventos({
             </select>
 
             <p className="mt-2 text-xs text-white/40">
-              Somente contatos ativos estão
-              disponíveis para novos eventos.
+              Somente contatos ativos estão disponíveis.
             </p>
 
             <Link
@@ -806,150 +755,35 @@ async function ConteudoEventos({
         </fieldset>
 
         <div>
-          <label
-            htmlFor="data"
-            className="mb-2 block text-sm font-semibold"
-          >
+          <label htmlFor="data" className={rotulo}>
             Data do evento
           </label>
 
           <input
             id="data"
-            type="date"
             name="data"
+            type="date"
             required
             defaultValue={params.data ?? ""}
             className={campo}
           />
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="hora-inicio"
-              className="mb-2 block text-sm font-semibold"
-            >
-              Horário inicial
-            </label>
-
-            <input
-              id="hora-inicio"
-              type="time"
-              name="hora_inicio"
-              required
-              defaultValue={
-                params.hora_inicio ?? ""
-              }
-              className={campo}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="hora-fim"
-              className="mb-2 block text-sm font-semibold"
-            >
-              Horário final
-            </label>
-
-            <input
-              id="hora-fim"
-              type="time"
-              name="hora_fim"
-              required
-              defaultValue={
-                params.hora_fim ?? ""
-              }
-              className={campo}
-            />
-
-            <p className="mt-2 text-xs text-white/40">
-              Para meia-noite, informe 00:00.
-            </p>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[#f47b20]/25 bg-[#f47b20]/[0.05] p-5">
-          <p className="text-sm font-bold text-[#f47b20]">
-            Espaço contratado
-          </p>
-
-          <p className="mt-2 font-semibold">
-            Campo society
-          </p>
-
-          <p className="mt-2 text-xs leading-relaxed text-white/50">
-            A área coberta permanecerá
-            disponível para outras locações.
-            O bar continuará funcionando
-            normalmente.
-          </p>
-        </div>
+        <ValoresEventoEsportivo
+          horaInicio={params.hora_inicio ?? ""}
+          horaFim={params.hora_fim ?? ""}
+          valorHora={params.valor_hora ?? "120"}
+          desconto={params.desconto ?? "0"}
+        />
 
         <div className="border-t border-white/10 pt-6">
           <h3 className="text-xl font-bold">
-            Condições comerciais
+            Condições contratuais
           </h3>
-
-          <p className="mt-2 text-sm text-white/40">
-            O valor será calculado
-            automaticamente pela duração
-            contratada.
-          </p>
-        </div>
-
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="valor-hora"
-              className="mb-2 block text-sm font-semibold"
-            >
-              Valor por hora (R$)
-            </label>
-
-            <input
-              id="valor-hora"
-              type="number"
-              name="valor_hora"
-              min="0"
-              max="999999"
-              step="0.01"
-              required
-              defaultValue={
-                params.valor_hora ?? "120"
-              }
-              className={campo}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="desconto"
-              className="mb-2 block text-sm font-semibold"
-            >
-              Desconto negociado (R$)
-            </label>
-
-            <input
-              id="desconto"
-              type="number"
-              name="desconto"
-              min="0"
-              step="0.01"
-              required
-              defaultValue={
-                params.desconto ?? "0"
-              }
-              className={campo}
-            />
-          </div>
         </div>
 
         <div>
-          <label
-            htmlFor="contrato"
-            className="mb-2 block text-sm font-semibold"
-          >
+          <label htmlFor="contrato" className={rotulo}>
             Situação do contrato
           </label>
 
@@ -958,8 +792,7 @@ async function ConteudoEventos({
             name="contrato_status"
             required
             defaultValue={
-              params.contrato_status ??
-              "pendente"
+              params.contrato_status ?? "pendente"
             }
             className={campo}
           >
@@ -977,23 +810,19 @@ async function ConteudoEventos({
           </select>
 
           <p className="mt-2 text-xs text-white/40">
-            Não há exigência de pagamento
-            antecipado.
+            Não há exigência de pagamento antecipado.
           </p>
         </div>
 
         <div>
-          <label
-            htmlFor="previsao"
-            className="mb-2 block text-sm font-semibold"
-          >
+          <label htmlFor="previsao" className={rotulo}>
             Previsão de pagamento
           </label>
 
           <input
             id="previsao"
-            type="date"
             name="previsao_pagamento"
+            type="date"
             defaultValue={
               params.previsao_pagamento ?? ""
             }
@@ -1004,7 +833,7 @@ async function ConteudoEventos({
         <div>
           <label
             htmlFor="observacoes"
-            className="mb-2 block text-sm font-semibold"
+            className={rotulo}
           >
             Observações
           </label>
@@ -1094,7 +923,7 @@ async function ConteudoEventos({
                       className={`rounded-full px-3 py-1 text-xs font-semibold ${
                         cancelado
                           ? "bg-red-500/10 text-red-400"
-                          : "bg-[#f47b20]/10 text-[#f47b20]"
+                          : "bg-purple-500/10 text-purple-400"
                       }`}
                     >
                       {cancelado
@@ -1108,27 +937,28 @@ async function ConteudoEventos({
                       "Organizador não informado"}
                   </p>
 
-                  <p className="mt-3 text-sm font-bold text-[#f47b20]">
-                    {reserva?.data
-                      ?.split("-")
-                      .reverse()
-                      .join("/")}
+                  <p className="mt-3 text-sm font-bold text-purple-400">
+                    {formatarData(reserva?.data ?? null)}
                     {" · "}
                     {reserva?.hora_inicio?.slice(0, 5)}
                     {" – "}
                     {reserva?.hora_fim?.slice(0, 5)}
                   </p>
 
-                  <p className="mt-4 text-xs text-white/40">
+                  <div className="mt-4">
+                    <span className="rounded-full bg-[#f47b20]/10 px-3 py-1 text-xs font-bold text-[#f47b20]">
+                      CAMPO
+                    </span>
+                  </div>
+
+                  <p className="mt-5 text-xs text-white/40">
                     Situação do contrato
                   </p>
 
                   <p className="mt-1 text-sm font-semibold">
-                    {evento.contrato_status ===
-                    "assinado"
+                    {evento.contrato_status === "assinado"
                       ? "Contrato assinado"
-                      : evento.contrato_status ===
-                          "dispensado"
+                      : evento.contrato_status === "dispensado"
                         ? "Contrato dispensado"
                         : "Aguardando assinatura"}
                   </p>
@@ -1140,17 +970,18 @@ async function ConteudoEventos({
                       </p>
 
                       <p className="mt-1 text-sm font-semibold">
-                        {evento.previsao_pagamento
-                          .split("-")
-                          .reverse()
-                          .join("/")}
+                        {formatarData(
+                          evento.previsao_pagamento
+                        )}
                       </p>
                     </div>
                   )}
 
                   <div className="mt-5 border-t border-white/10 pt-4">
                     <p className="text-xs text-white/40">
-                      Valor contratado
+                      {cancelado
+                        ? "Valor antes do cancelamento"
+                        : "Valor contratado"}
                     </p>
 
                     <p className="mt-1 text-2xl font-black text-[#f47b20]">
@@ -1159,6 +990,7 @@ async function ConteudoEventos({
                   </div>
 
                   <div className="mt-6 flex flex-wrap items-center gap-3">
+
                     {reserva?.status === "reservado" && (
                       <Link
                         href={`/eventos/${evento.id}/editar`}
@@ -1179,13 +1011,13 @@ async function ConteudoEventos({
 
                     {reserva?.data &&
                       reserva.status === "reservado" && (
-                      <Link
-                        href={`/agenda?semana=${reserva.data}&espaco=campo`}
-                        className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-white/60 transition hover:border-[#f47b20]/50 hover:text-[#f47b20]"
-                      >
-                        Consultar na agenda →
-                      </Link>
-                    )}
+                        <Link
+                          href={`/agenda?semana=${reserva.data}&espaco=campo`}
+                          className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-white/60 transition hover:border-purple-500/50 hover:text-purple-400"
+                        >
+                          Consultar na agenda →
+                        </Link>
+                      )}
                   </div>
                 </div>
               );
@@ -1244,9 +1076,7 @@ export default function EventosEsportivosPage({
             </div>
           }
         >
-          <ConteudoEventos
-            searchParams={searchParams}
-          />
+          <ConteudoEventos searchParams={searchParams} />
         </Suspense>
       </section>
     </main>
