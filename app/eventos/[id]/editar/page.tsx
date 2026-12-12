@@ -4,9 +4,13 @@ import { revalidatePath } from "next/cache";
 import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
+import ValoresEventoParticular from "@/components/valores-evento-particular";
+import ValoresEventoEsportivo from "@/components/valores-evento-esportivo";
 
 const campo =
   "w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-white outline-none focus:border-[#f47b20]";
+
+const rotulo = "mb-2 block text-sm font-semibold";
 
 type Parametros = {
   erro?: string;
@@ -106,16 +110,8 @@ async function salvarAlteracoes(formData: FormData) {
 
   const nome = texto(formData, "nome");
   const data = texto(formData, "data");
-
-  const horaInicio = texto(
-    formData,
-    "hora_inicio"
-  );
-
-  const horaFim = texto(
-    formData,
-    "hora_fim"
-  );
+  const horaInicio = texto(formData, "hora_inicio");
+  const horaFim = texto(formData, "hora_fim");
 
   const contratoStatus = texto(
     formData,
@@ -192,17 +188,19 @@ async function salvarAlteracoes(formData: FormData) {
   const esportivo =
     evento.categoria === "esportivo";
 
-  const ocupaCampo =
-    esportivo ||
-    formData.get("ocupa_campo") === "on";
+  const espaco = esportivo
+    ? "campo"
+    : texto(formData, "espaco");
 
-  const ocupaArea =
-    !esportivo &&
-    formData.get("ocupa_area_coberta") === "on";
-
-  if (!ocupaCampo && !ocupaArea) {
+  if (!["campo", "area", "ambos"].includes(espaco)) {
     voltarComErro(id, "espaco");
   }
+
+  const ocupaCampo =
+    espaco === "campo" || espaco === "ambos";
+
+  const ocupaArea =
+    espaco === "area" || espaco === "ambos";
 
   const camposFinanceiros = [
     "valor_hora",
@@ -239,33 +237,37 @@ async function salvarAlteracoes(formData: FormData) {
     esportivo ? 0 : valores.taxa_limpeza;
 
   const taxaTelao =
-    esportivo ? 0 : valores.taxa_telao;
+    !esportivo && formData.get("telao") === "on"
+      ? valores.taxa_telao
+      : 0;
 
   const desconto = valores.desconto;
 
-  const duracao = (fim - inicio) / 60;
+  const duracaoMinutos = fim - inicio;
 
-  const valorCampo =
-    ocupaCampo
-      ? Math.round(duracao * valorHora * 100) / 100
-      : 0;
+  const valorCampoCentavos = ocupaCampo
+    ? Math.round(
+        duracaoMinutos *
+        Math.round(valorHora * 100) / 60
+      )
+    : 0;
 
-  const subtotal =
-    valorCampo +
-    valorArea +
-    taxaLimpeza +
-    taxaTelao;
+  const subtotalCentavos =
+    valorCampoCentavos +
+    Math.round(valorArea * 100) +
+    Math.round(taxaLimpeza * 100) +
+    Math.round(taxaTelao * 100);
 
-  if (desconto > subtotal) {
+  if (
+    Math.round(desconto * 100) >
+    subtotalCentavos
+  ) {
     voltarComErro(id, "desconto");
   }
 
   if (
-    ![
-      "pendente",
-      "assinado",
-      "dispensado",
-    ].includes(contratoStatus)
+    !["pendente", "assinado", "dispensado"]
+      .includes(contratoStatus)
   ) {
     voltarComErro(id, "contrato");
   }
@@ -445,7 +447,7 @@ async function FormularioEditarEvento({
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
         <p className="font-bold text-red-300">
-          Evento não encontrado.
+          Não foi possível localizar o evento.
         </p>
 
         <Link
@@ -486,7 +488,19 @@ async function FormularioEditarEvento({
 
   const voltar = esportivo
     ? "/eventos/esportivos"
-    : "/eventos";
+    : "/eventos/particulares";
+
+  const corEvento = esportivo
+    ? "text-purple-400"
+    : "text-blue-400";
+
+  const espaco =
+    reserva.ocupa_campo &&
+    reserva.ocupa_area_coberta
+      ? "ambos"
+      : reserva.ocupa_area_coberta
+        ? "area"
+        : "campo";
 
   const { data: clientes, error: erroClientes } =
     await supabase
@@ -501,7 +515,7 @@ async function FormularioEditarEvento({
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
         <p className="font-semibold text-red-300">
-          Não foi possível carregar os organizadores.
+          Não foi possível carregar os contratantes.
         </p>
       </div>
     );
@@ -509,7 +523,7 @@ async function FormularioEditarEvento({
 
   const mensagens: Record<string, string> = {
     cliente:
-      "Selecione um organizador válido.",
+      "Selecione um contratante válido.",
     nome:
       "Informe o nome do evento.",
     data:
@@ -535,7 +549,7 @@ async function FormularioEditarEvento({
     conflito:
       "Já existe uma reserva neste intervalo para o espaço selecionado.",
     dados_invalidos:
-      "Confira os dados do evento e a situação do organizador.",
+      "Confira os dados do evento e a situação do contratante.",
     atualizacao:
       "Não foi possível salvar as alterações.",
     confirmacao:
@@ -552,7 +566,7 @@ async function FormularioEditarEvento({
   return (
     <div className="space-y-6">
 
-      {query.sucesso === "atualizado" && (
+      {query.sucesso === "atualizado" && podeEditar && (
         <div
           role="status"
           className="rounded-xl border border-green-500/30 bg-green-500/10 p-5"
@@ -617,7 +631,9 @@ async function FormularioEditarEvento({
             className={`rounded-full px-3 py-1 text-xs font-bold ${
               cancelado
                 ? "bg-red-500/10 text-red-400"
-                : "bg-[#f47b20]/10 text-[#f47b20]"
+                : esportivo
+                  ? "bg-purple-500/10 text-purple-400"
+                  : "bg-blue-500/10 text-blue-400"
             }`}
           >
             {cancelado
@@ -628,7 +644,7 @@ async function FormularioEditarEvento({
           </span>
         </div>
 
-        <p className="mt-3 text-sm font-semibold text-[#f47b20]">
+        <p className={`mt-3 text-sm font-semibold ${corEvento}`}>
           {reserva.data
             ?.split("-")
             .reverse()
@@ -639,9 +655,31 @@ async function FormularioEditarEvento({
           {reserva.hora_fim?.slice(0, 5)}
         </p>
 
+        <div className="mt-4 flex flex-wrap gap-2">
+          {reserva.ocupa_campo && (
+            <span className="rounded-full bg-[#f47b20]/10 px-3 py-1 text-xs font-bold text-[#f47b20]">
+              CAMPO
+            </span>
+          )}
+
+          {reserva.ocupa_area_coberta && (
+            <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs font-bold text-blue-400">
+              ÁREA COBERTA
+            </span>
+          )}
+
+          {Number(evento.taxa_telao) > 0 && (
+            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/60">
+              TELÃO
+            </span>
+          )}
+        </div>
+
         <div className="mt-5 border-t border-white/10 pt-4">
           <p className="text-xs text-white/40">
-            Valor atualmente contratado
+            {cancelado
+              ? "Valor registrado antes do cancelamento"
+              : "Valor atualmente contratado"}
           </p>
 
           <p className="mt-1 text-3xl font-black text-[#f47b20]">
@@ -657,9 +695,8 @@ async function FormularioEditarEvento({
           </p>
 
           <p className="mt-2 text-sm text-white/60">
-            Os dados permanecem disponíveis no
-            histórico. Não é possível editar
-            este evento nesta tela.
+            Os dados permanecem disponíveis no histórico.
+            Não é possível editar este evento nesta tela.
           </p>
 
           <Link
@@ -683,10 +720,7 @@ async function FormularioEditarEvento({
             />
 
             <div>
-              <label
-                htmlFor="nome"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="nome" className={rotulo}>
                 Nome do evento
               </label>
 
@@ -701,24 +735,21 @@ async function FormularioEditarEvento({
             </div>
 
             <div>
-              <label
-                htmlFor="cliente"
-                className="mb-2 block text-sm font-semibold"
-              >
-                Organizador responsável
+              <label htmlFor="cliente" className={rotulo}>
+                {esportivo
+                  ? "Organizador responsável"
+                  : "Contratante responsável"}
               </label>
 
               <select
                 id="cliente"
                 name="cliente_id"
                 required
-                defaultValue={
-                  String(reserva.cliente_id)
-                }
+                defaultValue={String(reserva.cliente_id)}
                 className={campo}
               >
                 <option value="">
-                  Selecione o organizador
+                  Selecione o contato
                 </option>
 
                 {clientes?.map((cliente) => (
@@ -741,16 +772,12 @@ async function FormularioEditarEvento({
               </select>
 
               <p className="mt-2 text-xs text-white/40">
-                Somente organizadores ativos
-                podem receber eventos.
+                Somente contatos ativos podem receber eventos.
               </p>
             </div>
 
             <div>
-              <label
-                htmlFor="data"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="data" className={rotulo}>
                 Data do evento
               </label>
 
@@ -764,266 +791,57 @@ async function FormularioEditarEvento({
               />
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="hora-inicio"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Horário inicial
-                </label>
-
-                <input
-                  id="hora-inicio"
-                  name="hora_inicio"
-                  type="time"
-                  required
-                  defaultValue={
-                    reserva.hora_inicio?.slice(0, 5)
-                  }
-                  className={campo}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hora-fim"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Horário final
-                </label>
-
-                <input
-                  id="hora-fim"
-                  name="hora_fim"
-                  type="time"
-                  required
-                  defaultValue={
-                    reserva.hora_fim?.slice(0, 5)
-                  }
-                  className={campo}
-                />
-
-                <p className="mt-2 text-xs text-white/40">
-                  Para meia-noite, informe 00:00.
-                </p>
-              </div>
-            </div>
-
-            <fieldset className="space-y-4 rounded-xl border border-white/10 bg-black/20 p-5">
-              <legend className="px-2 text-sm font-semibold">
-                Espaços contratados
-              </legend>
-
-              {esportivo ? (
-                <div>
-                  <p className="font-bold text-[#f47b20]">
-                    Campo society
-                  </p>
-
-                  <p className="mt-2 text-xs text-white/50">
-                    Eventos esportivos utilizam
-                    exclusivamente o campo.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <label className="flex cursor-pointer items-center gap-3">
-                    <input
-                      type="checkbox"
-                      name="ocupa_campo"
-                      defaultChecked={
-                        reserva.ocupa_campo
-                      }
-                      className="h-5 w-5 accent-[#f47b20]"
-                    />
-
-                    <span className="font-semibold">
-                      Campo society
-                    </span>
-                  </label>
-
-                  <label className="flex cursor-pointer items-start gap-3">
-                    <input
-                      type="checkbox"
-                      name="ocupa_area_coberta"
-                      defaultChecked={
-                        reserva.ocupa_area_coberta
-                      }
-                      className="mt-1 h-5 w-5 accent-[#f47b20]"
-                    />
-
-                    <div>
-                      <p className="font-semibold">
-                        Área coberta e estrutura de apoio
-                      </p>
-
-                      <p className="mt-2 text-xs leading-relaxed text-white/50">
-                        Inclui 20 jogos de mesas e
-                        cadeiras, caixa de som ambiente,
-                        copa equipada e acesso aos
-                        vestiários.
-                      </p>
-                    </div>
-                  </label>
-                </>
-              )}
-
-              <p className="text-xs leading-relaxed text-white/40">
-                O bar mantém seu funcionamento
-                comercial normal.
-              </p>
-            </fieldset>
+            {esportivo ? (
+              <ValoresEventoEsportivo
+                horaInicio={
+                  reserva.hora_inicio?.slice(0, 5)
+                }
+                horaFim={
+                  reserva.hora_fim?.slice(0, 5)
+                }
+                valorHora={String(evento.valor_hora)}
+                desconto={String(evento.desconto)}
+              />
+            ) : (
+              <ValoresEventoParticular
+                horaInicio={
+                  reserva.hora_inicio?.slice(0, 5)
+                }
+                horaFim={
+                  reserva.hora_fim?.slice(0, 5)
+                }
+                espaco={espaco}
+                valorHora={
+                  reserva.ocupa_campo
+                    ? String(evento.valor_hora)
+                    : "160"
+                }
+                valorArea={
+                  reserva.ocupa_area_coberta
+                    ? String(evento.valor_area_coberta)
+                    : "500"
+                }
+                taxaLimpeza={
+                  String(evento.taxa_limpeza)
+                }
+                taxaTelao={
+                  Number(evento.taxa_telao) > 0
+                    ? String(evento.taxa_telao)
+                    : "300"
+                }
+                desconto={String(evento.desconto)}
+                telao={Number(evento.taxa_telao) > 0}
+              />
+            )}
 
             <div className="border-t border-white/10 pt-6">
               <h3 className="text-xl font-bold">
-                Condições comerciais
+                Condições contratuais
               </h3>
-
-              <p className="mt-2 text-sm text-white/50">
-                O valor total será recalculado
-                ao salvar as alterações.
-              </p>
             </div>
-
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="valor-hora"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Valor por hora do campo (R$)
-                </label>
-
-                <input
-                  id="valor-hora"
-                  name="valor_hora"
-                  type="number"
-                  min="0"
-                  max="999999"
-                  step="0.01"
-                  required
-                  defaultValue={evento.valor_hora}
-                  className={campo}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="desconto"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Desconto negociado (R$)
-                </label>
-
-                <input
-                  id="desconto"
-                  name="desconto"
-                  type="number"
-                  min="0"
-                  max="999999"
-                  step="0.01"
-                  required
-                  defaultValue={evento.desconto}
-                  className={campo}
-                />
-              </div>
-            </div>
-
-            {esportivo ? (
-              <>
-                <input
-                  type="hidden"
-                  name="valor_area_coberta"
-                  value="0"
-                />
-
-                <input
-                  type="hidden"
-                  name="taxa_limpeza"
-                  value="0"
-                />
-
-                <input
-                  type="hidden"
-                  name="taxa_telao"
-                  value="0"
-                />
-              </>
-            ) : (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="valor-area"
-                    className="mb-2 block text-sm font-semibold"
-                  >
-                    Área coberta (R$)
-                  </label>
-
-                  <input
-                    id="valor-area"
-                    name="valor_area_coberta"
-                    type="number"
-                    min="0"
-                    max="999999"
-                    step="0.01"
-                    required
-                    defaultValue={
-                      evento.valor_area_coberta
-                    }
-                    className={campo}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="taxa-limpeza"
-                    className="mb-2 block text-sm font-semibold"
-                  >
-                    Taxa de limpeza (R$)
-                  </label>
-
-                  <input
-                    id="taxa-limpeza"
-                    name="taxa_limpeza"
-                    type="number"
-                    min="0"
-                    max="999999"
-                    step="0.01"
-                    required
-                    defaultValue={evento.taxa_limpeza}
-                    className={campo}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="taxa-telao"
-                    className="mb-2 block text-sm font-semibold"
-                  >
-                    Telão de LED (R$)
-                  </label>
-
-                  <input
-                    id="taxa-telao"
-                    name="taxa_telao"
-                    type="number"
-                    min="0"
-                    max="999999"
-                    step="0.01"
-                    required
-                    defaultValue={evento.taxa_telao}
-                    className={campo}
-                  />
-                </div>
-              </div>
-            )}
 
             <div>
-              <label
-                htmlFor="contrato"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="contrato" className={rotulo}>
                 Situação do contrato
               </label>
 
@@ -1031,9 +849,7 @@ async function FormularioEditarEvento({
                 id="contrato"
                 name="contrato_status"
                 required
-                defaultValue={
-                  evento.contrato_status
-                }
+                defaultValue={evento.contrato_status}
                 className={campo}
               >
                 <option value="pendente">
@@ -1051,10 +867,7 @@ async function FormularioEditarEvento({
             </div>
 
             <div>
-              <label
-                htmlFor="previsao"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="previsao" className={rotulo}>
                 Previsão de pagamento
               </label>
 
@@ -1070,10 +883,7 @@ async function FormularioEditarEvento({
             </div>
 
             <div>
-              <label
-                htmlFor="observacoes"
-                className="mb-2 block text-sm font-semibold"
-              >
+              <label htmlFor="observacoes" className={rotulo}>
                 Observações
               </label>
 
