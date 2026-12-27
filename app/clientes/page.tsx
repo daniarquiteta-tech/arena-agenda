@@ -1,4 +1,4 @@
-import Link from "next/link";
+https://github.com/daniarquiteta-tech/arena-agenda/edit/main/app/clientes/page.tsx?utm_source=chatgpt.comimport Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -11,17 +11,40 @@ type Cliente = {
   telefone: string | null;
   observacoes: string | null;
   ativo: boolean;
+  categorias: string[] | null;
   reservas: { count: number }[];
 };
 
 type Parametros = {
   busca?: string;
+  categoria?: string;
   status?: string;
   confirmar?: string;
   id?: string;
   sucesso?: string;
   erro?: string;
 };
+
+const categoriasClientes = [
+  { valor: "diarista", nome: "Diarista", estilo: "bg-yellow-500/10 text-yellow-400" },
+  { valor: "mensalista", nome: "Mensalista", estilo: "bg-[#f47b20]/10 text-[#f47b20]" },
+  { valor: "escolinha", nome: "Escolinha", estilo: "bg-green-500/10 text-green-400" },
+  { valor: "organizador_esportivo", nome: "Organizador esportivo", estilo: "bg-purple-500/10 text-purple-400" },
+  { valor: "contratante_particular", nome: "Contratante particular", estilo: "bg-blue-500/10 text-blue-400" },
+  { valor: "a_definir", nome: "A definir", estilo: "bg-white/10 text-white/50" },
+];
+
+function categoriasDoCliente(cliente: Cliente) {
+  const definidas = categoriasClientes.filter(
+    (categoria) =>
+      categoria.valor !== "a_definir" &&
+      cliente.categorias?.includes(categoria.valor)
+  );
+
+  return definidas.length > 0
+    ? definidas
+    : categoriasClientes.filter((categoria) => categoria.valor === "a_definir");
+}
 
 function normalizarTexto(texto: string) {
   return texto
@@ -73,6 +96,10 @@ async function ListaClientes({
         ? "todos"
         : "ativos";
 
+  const categoria = categoriasClientes.some(
+    (item) => item.valor === params.categoria
+  ) ? params.categoria! : "todas";
+
   const supabase = await createClient();
 
   const { data: authData, error: authError } =
@@ -84,7 +111,7 @@ async function ListaClientes({
 
   const { data: clientes, error } = await supabase
     .from("clientes")
-    .select("id, nome, telefone, observacoes, ativo, reservas(count)")
+    .select("id, nome, telefone, observacoes, ativo, categorias, reservas(count)")
     .order("nome", { ascending: true });
 
   if (error) {
@@ -118,6 +145,13 @@ async function ListaClientes({
       return false;
     }
 
+    if (
+      categoria !== "todas" &&
+      !categoriasDoCliente(cliente).some((item) => item.valor === categoria)
+    ) {
+      return false;
+    }
+
     if (!termo) return true;
 
     const nome = normalizarTexto(cliente.nome);
@@ -143,6 +177,7 @@ async function ListaClientes({
     query.set("status", novoStatus);
 
     if (busca) query.set("busca", busca);
+    if (categoria !== "todas") query.set("categoria", categoria);
     if (confirmar) query.set("confirmar", confirmar);
     if (id !== undefined) query.set("id", String(id));
 
@@ -310,14 +345,28 @@ async function ListaClientes({
             className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#f47b20]"
           />
 
+          <select
+            name="categoria"
+            defaultValue={categoria}
+            aria-label="Filtrar por categoria"
+            className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-sm text-white outline-none focus:border-[#f47b20] sm:w-auto"
+          >
+            <option value="todas">Todas as categorias</option>
+            {categoriasClientes.map((item) => (
+              <option key={item.valor} value={item.valor}>
+                {item.nome}
+              </option>
+            ))}
+          </select>
+
           <button
             type="submit"
             className="rounded-xl bg-[#f47b20] px-5 py-3 text-sm font-bold text-black transition hover:opacity-90"
           >
-            Buscar
+            Buscar / filtrar
           </button>
 
-          {busca && (
+          {(busca || categoria !== "todas") && (
             <Link
               href={`/clientes?status=${status}`}
               className="rounded-xl border border-white/10 px-4 py-3 text-sm text-white/60 hover:text-white"
@@ -399,6 +448,17 @@ async function ListaClientes({
                         Sem telefone cadastrado
                       </p>
                     )}
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {categoriasDoCliente(cliente).map((item) => (
+                        <span
+                          key={item.valor}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${item.estilo}`}
+                        >
+                          {item.nome}
+                        </span>
+                      ))}
+                    </div>
 
                     {cliente.observacoes?.trim() && (
                       <p className="mt-2 text-xs font-medium text-[#f47b20]/80">
@@ -506,7 +566,7 @@ export default function ClientesPage({
             </h2>
 
             <p className="mt-3 text-lg text-white/50">
-              Consulte os clientes já cadastrados no Arena.
+              Consulte e filtre os clientes cadastrados no Arena.
             </p>
           </div>
 
