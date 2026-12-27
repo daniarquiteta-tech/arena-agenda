@@ -1,4 +1,4 @@
-https://github.com/daniarquiteta-tech/arena-agenda/edit/main/app/clientes/page.tsx?utm_source=chatgpt.comimport Link from "next/link";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
