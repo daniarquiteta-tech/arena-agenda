@@ -16,6 +16,7 @@ const dias = [
 type Parametros = {
   semana?: string;
   espaco?: string;
+  busca?: string;
 };
 
 type Evento = {
@@ -62,7 +63,6 @@ function dataAtualArena() {
 
 function adicionarDias(data: Date, quantidade: number) {
   const novaData = new Date(data);
-
   novaData.setUTCDate(
     novaData.getUTCDate() + quantidade
   );
@@ -72,7 +72,6 @@ function adicionarDias(data: Date, quantidade: number) {
 
 function inicioSemana(data: Date) {
   const dia = data.getUTCDay();
-
   const deslocamento =
     dia === 0 ? -6 : 1 - dia;
 
@@ -147,6 +146,14 @@ function obterEvento(reserva: Reserva) {
   }
 
   return reserva.eventos;
+}
+
+function normalizarBusca(texto: string) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 }
 
 function formatarHora(hora: string) {
@@ -244,6 +251,15 @@ async function Agenda({
         ? "area"
         : "todos";
 
+  const busca =
+    typeof params.busca === "string"
+      ? params.busca.trim()
+      : "";
+
+  const termosBusca = normalizarBusca(busca)
+    .split(/\s+/)
+    .filter(Boolean);
+
   const hoje = dataAtualArena();
   const semanaAtual = inicioSemana(hoje);
 
@@ -261,7 +277,8 @@ async function Agenda({
 
   function criarLink(
     dataSemana: Date,
-    filtro: string
+    filtro: string,
+    textoBusca: string = busca
   ) {
     const query = new URLSearchParams();
 
@@ -269,6 +286,10 @@ async function Agenda({
 
     if (filtro !== "todos") {
       query.set("espaco", filtro);
+    }
+
+    if (textoBusca) {
+      query.set("busca", textoBusca);
     }
 
     return `/agenda?${query.toString()}`;
@@ -327,7 +348,7 @@ async function Agenda({
     (r) => r.ocupa_area_coberta
   ).length;
 
-  const reservasFiltradas = reservas.filter(
+  const reservasDoEspaco = reservas.filter(
     (reserva) => {
       if (espaco === "campo") {
         return reserva.ocupa_campo;
@@ -341,7 +362,21 @@ async function Agenda({
     }
   );
 
-  const semData = reservasFiltradas.filter(
+  const reservasFiltradas = reservasDoEspaco.filter((reserva) => {
+    if (termosBusca.length === 0) return true;
+
+    const evento = obterEvento(reserva);
+
+    const texto = normalizarBusca(
+      [nomeCliente(reserva), evento?.nome ?? ""].join(" ")
+    );
+
+    return termosBusca.every(
+      (termo) => texto.includes(termo)
+    );
+  });
+
+  const semData = reservasDoEspaco.filter(
     (reserva) =>
       !reserva.recorrente && !reserva.data
   );
@@ -475,6 +510,71 @@ async function Agenda({
         </div>
       </div>
 
+      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+        <form
+          action="/agenda"
+          method="get"
+          className="flex flex-wrap gap-3"
+          key={busca}
+        >
+          <input
+            type="hidden"
+            name="semana"
+            value={dataISO(segunda)}
+          />
+
+          <input
+            type="hidden"
+            name="espaco"
+            value={espaco}
+          />
+
+          <input
+            type="search"
+            name="busca"
+            defaultValue={busca}
+            placeholder="Buscar cliente, equipe ou evento..."
+            aria-label="Buscar cliente, equipe ou evento na semana"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#f47b20]"
+          />
+
+          <button
+            type="submit"
+            className="rounded-xl bg-[#f47b20] px-5 py-3 text-sm font-bold text-black transition hover:opacity-90"
+          >
+            Buscar
+          </button>
+
+          {busca && (
+            <Link
+              href={criarLink(segunda, espaco, "")}
+              className="rounded-xl border border-white/10 px-4 py-3 text-sm text-white/60 transition hover:text-white"
+            >
+              Limpar
+            </Link>
+          )}
+        </form>
+
+        {busca && (
+          <div className="mt-4 space-y-2">
+            <p className="text-sm text-white/70">
+              {reservasFiltradas.length === 1
+                ? "1 agendamento encontrado"
+                : `${reservasFiltradas.length} agendamentos encontrados`}
+              {" · "}
+              <span className="font-semibold text-[#f47b20]">
+                {busca}
+              </span>
+            </p>
+
+            <p className="text-xs text-yellow-400/90">
+              A pesquisa oculta os demais agendamentos. Os resultados não
+              indicam disponibilidade de horários.
+            </p>
+          </div>
+        )}
+      </div>
+
       {semData.length > 0 && (
         <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4">
           <p className="text-sm font-semibold text-yellow-400">
@@ -556,7 +656,9 @@ async function Agenda({
 
                 {reservasDoDia.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/10 px-5 py-8 text-center text-sm text-white/30">
-                    Sem reservas neste espaço
+                    {busca
+                      ? "Nenhum agendamento corresponde à pesquisa"
+                      : "Sem reservas neste espaço"}
                   </div>
                 ) : (
                   reservasDoDia.map((reserva) => {
