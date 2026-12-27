@@ -26,6 +26,14 @@ const diasSemana = [
   "sabado",
 ];
 
+const tiposValidos = [
+  "a_definir",
+  "diaria",
+  "mensalista",
+  "escolinha",
+  "evento",
+];
+
 function diaDaData(valor: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
     return null;
@@ -81,7 +89,6 @@ async function salvarReserva(formData: FormData) {
   "use server";
 
   const supabase = await createClient();
-
   const { data: authData, error: authError } =
     await supabase.auth.getClaims();
 
@@ -148,9 +155,7 @@ async function salvarReserva(formData: FormData) {
     voltarComErro("horario", formData);
   }
 
-  if (
-    !["a_definir", "diaria", "escolinha", "evento"].includes(tipo)
-  ) {
+  if (!tiposValidos.includes(tipo)) {
     voltarComErro("tipo", formData);
   }
 
@@ -314,9 +319,7 @@ async function FormularioNovaReserva({
 
   const tipoSelecionado =
     typeof params.tipo === "string" &&
-    ["a_definir", "diaria", "escolinha", "evento"].includes(
-      params.tipo
-    )
+    tiposValidos.includes(params.tipo)
       ? params.tipo
       : "a_definir";
 
@@ -563,12 +566,15 @@ async function FormularioNovaReserva({
           >
             <option value="a_definir">A definir</option>
             <option value="diaria">Diária</option>
+            <option value="mensalista">Mensalista</option>
             <option value="escolinha">Escolinha</option>
             <option value="evento">Evento</option>
           </select>
 
           <p className="mt-2 text-xs text-white/40">
-            A modalidade Diária pode ser utilizada tanto em horários fixos quanto avulsos.
+            O tipo da reserva é independente da recorrência
+            do horário. Uma diária pode ser fixa semanal
+            ou avulsa.
           </p>
         </div>
 
