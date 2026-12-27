@@ -5,15 +5,74 @@ import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
 
+const categoriasClientes = [
+  {
+    valor: "diarista",
+    nome: "Diarista",
+    descricao: "Paga por jogo realizado.",
+    estilo: "text-yellow-400",
+  },
+  {
+    valor: "mensalista",
+    nome: "Mensalista",
+    descricao: "Possui contratação mensal.",
+    estilo: "text-[#f47b20]",
+  },
+  {
+    valor: "escolinha",
+    nome: "Escolinha",
+    descricao: "Contratação para aulas e treinamentos.",
+    estilo: "text-green-400",
+  },
+  {
+    valor: "organizador_esportivo",
+    nome: "Organizador esportivo",
+    descricao: "Organiza X1, campeonatos e outros eventos esportivos.",
+    estilo: "text-purple-400",
+  },
+  {
+    valor: "contratante_particular",
+    nome: "Contratante particular",
+    descricao: "Contrata o espaço para eventos particulares.",
+    estilo: "text-blue-400",
+  },
+];
+
 async function atualizarCliente(formData: FormData) {
   "use server";
 
   const supabase = await createClient();
 
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
+
   const id = Number(formData.get("id"));
   const nome = String(formData.get("nome") ?? "").trim();
   const telefone = String(formData.get("telefone") ?? "").trim();
   const observacoes = String(formData.get("observacoes") ?? "").trim();
+
+  const categoriasSelecionadas = formData
+    .getAll("categorias")
+    .map(String);
+
+  const categoriasValidas = categoriasClientes
+    .filter((categoria) =>
+      categoriasSelecionadas.includes(categoria.valor)
+    )
+    .map((categoria) => categoria.valor);
+
+  const categorias =
+    categoriasValidas.length > 0
+      ? categoriasValidas
+      : ["a_definir"];
+
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error("Cliente inválido.");
+  }
 
   if (!nome) {
     throw new Error("Informe o nome do cliente.");
@@ -25,6 +84,7 @@ async function atualizarCliente(formData: FormData) {
       nome,
       telefone: telefone || null,
       observacoes: observacoes || null,
+      categorias,
     })
     .eq("id", id);
 
@@ -35,6 +95,7 @@ async function atualizarCliente(formData: FormData) {
   revalidatePath("/clientes");
   revalidatePath("/agenda");
   revalidatePath("/reservas/nova");
+  revalidatePath("/eventos");
 
   redirect("/clientes");
 }
@@ -57,7 +118,7 @@ async function FormularioEditarCliente({
 
   const { data: cliente, error } = await supabase
     .from("clientes")
-    .select("id, nome, telefone, observacoes")
+    .select("id, nome, telefone, observacoes, categorias")
     .eq("id", Number(id))
     .single();
 
@@ -77,6 +138,12 @@ async function FormularioEditarCliente({
       </div>
     );
   }
+
+  const categoriasAtuais: string[] = Array.isArray(
+    cliente.categorias
+  )
+    ? cliente.categorias
+    : [];
 
   return (
     <form
@@ -130,7 +197,53 @@ async function FormularioEditarCliente({
         </p>
       </div>
 
-      <div>
+      <fieldset className="border-t border-white/10 pt-6">
+        <legend className="text-lg font-bold text-white">
+          Categorias do cliente
+        </legend>
+
+        <p className="mb-5 mt-2 text-sm text-white/50">
+          Selecione uma ou mais categorias.
+        </p>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {categoriasClientes.map((categoria) => (
+            <label
+              key={categoria.valor}
+              className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-black/20 p-4 transition hover:border-[#f47b20]/50"
+            >
+              <input
+                type="checkbox"
+                name="categorias"
+                value={categoria.valor}
+                defaultChecked={categoriasAtuais.includes(
+                  categoria.valor
+                )}
+                className="mt-1 h-5 w-5 shrink-0 accent-[#f47b20]"
+              />
+
+              <div>
+                <p
+                  className={`text-sm font-bold ${categoria.estilo}`}
+                >
+                  {categoria.nome}
+                </p>
+
+                <p className="mt-1 text-xs leading-relaxed text-white/45">
+                  {categoria.descricao}
+                </p>
+              </div>
+            </label>
+          ))}
+        </div>
+
+        <p className="mt-4 text-xs text-white/40">
+          Caso nenhuma categoria seja selecionada, o cadastro
+          permanecerá como A definir.
+        </p>
+      </fieldset>
+
+      <div className="border-t border-white/10 pt-6">
         <label
           htmlFor="observacoes"
           className="mb-2 block text-sm font-semibold"
