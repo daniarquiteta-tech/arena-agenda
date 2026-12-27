@@ -29,6 +29,7 @@ const diasSemana = [
 const tiposValidos = [
   "a_definir",
   "diaria",
+  "mensalista",
   "escolinha",
   "evento",
 ];
@@ -719,6 +720,7 @@ async function FormularioEditarReserva({
           >
             <option value="a_definir">A definir</option>
             <option value="diaria">Diária</option>
+            <option value="mensalista">Mensalista</option>
             <option value="escolinha">Escolinha</option>
             <option value="evento">Evento</option>
           </select>
@@ -726,6 +728,7 @@ async function FormularioEditarReserva({
           <p className="mt-2 text-xs text-white/40">
             A modalidade Diária pode ser utilizada tanto
             em horários fixos quanto avulsos.
+            Mensalista identifica uma contratação mensal.
           </p>
         </div>
 
