@@ -63,6 +63,7 @@ function dataAtualArena() {
 
 function adicionarDias(data: Date, quantidade: number) {
   const novaData = new Date(data);
+
   novaData.setUTCDate(
     novaData.getUTCDate() + quantidade
   );
@@ -72,6 +73,7 @@ function adicionarDias(data: Date, quantidade: number) {
 
 function inicioSemana(data: Date) {
   const dia = data.getUTCDay();
+
   const deslocamento =
     dia === 0 ? -6 : 1 - dia;
 
@@ -174,6 +176,23 @@ function formatarTipo(tipo: string | null) {
   };
 
   return tipos[tipo] ?? tipo;
+}
+
+function estiloTipoReserva(tipo: string | null) {
+  const estilosTipo: Record<string, string> = {
+    diaria: "bg-yellow-500/10 text-yellow-400",
+    mensalista: "bg-[#f47b20]/10 text-[#f47b20]",
+    escolinha: "bg-green-500/10 text-green-400",
+    a_definir: "bg-white/10 text-white/50",
+    evento: "bg-white/10 text-white/60",
+    evento_esportivo: "bg-purple-500/10 text-purple-400",
+    evento_particular: "bg-blue-500/10 text-blue-400",
+  };
+
+  return (
+    estilosTipo[tipo ?? "a_definir"] ??
+    "bg-white/10 text-white/50"
+  );
 }
 
 function identificarModalidade(reserva: Reserva) {
@@ -362,19 +381,20 @@ async function Agenda({
     }
   );
 
-  const reservasFiltradas = reservasDoEspaco.filter((reserva) => {
-    if (termosBusca.length === 0) return true;
+  const reservasFiltradas = reservasDoEspaco.filter(
+    (reserva) => {
+      if (termosBusca.length === 0) return true;
 
-    const evento = obterEvento(reserva);
+      const evento = obterEvento(reserva);
+      const texto = normalizarBusca(
+        [nomeCliente(reserva), evento?.nome ?? ""].join(" ")
+      );
 
-    const texto = normalizarBusca(
-      [nomeCliente(reserva), evento?.nome ?? ""].join(" ")
-    );
-
-    return termosBusca.every(
-      (termo) => texto.includes(termo)
-    );
-  });
+      return termosBusca.every(
+        (termo) => texto.includes(termo)
+      );
+    }
+  );
 
   const semData = reservasDoEspaco.filter(
     (reserva) =>
@@ -568,8 +588,8 @@ async function Agenda({
             </p>
 
             <p className="text-xs text-yellow-400/90">
-              A pesquisa oculta os demais agendamentos. Os resultados não
-              indicam disponibilidade de horários.
+              A pesquisa oculta os demais agendamentos.
+              Os resultados não indicam disponibilidade de horários.
             </p>
           </div>
         )}
@@ -715,16 +735,20 @@ async function Agenda({
                             )}
 
                             {!ehEvento && (
-                              <p className="mt-1 text-sm text-white/40">
-                                {formatarTipo(
-                                  reserva.tipo
-                                )}
-                              </p>
+                              <div className="mt-3">
+                                <span
+                                  className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${estiloTipoReserva(reserva.tipo)}`}
+                                >
+                                  {formatarTipo(reserva.tipo)}
+                                </span>
+                              </div>
                             )}
 
                             {ehEvento && (
                               <div className="mt-3">
-                                <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${estilo.etiqueta}`}>
+                                <span
+                                  className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${estilo.etiqueta}`}
+                                >
                                   {modalidade === "esportivo"
                                     ? "EVENTO ESPORTIVO"
                                     : "EVENTO PARTICULAR"}
@@ -762,7 +786,9 @@ async function Agenda({
                                 FIXO
                               </span>
                             ) : reserva.data ? (
-                              <span className={`rounded-full px-3 py-1 text-xs font-medium ${estilo.etiqueta}`}>
+                              <span
+                                className={`rounded-full px-3 py-1 text-xs font-medium ${estilo.etiqueta}`}
+                              >
                                 AVULSO
                               </span>
                             ) : (
@@ -861,7 +887,7 @@ export default function AgendaPage({
 
             <Link
               href="/reservas/canceladas"
-              className="rounded-xl border border-white/10 px-5 py-3 text-center text-sm font-semibold text-white/70 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
+              className="rounded-xl border border-white/10 px-5 py-3 text-center text-sm font-semibold text-white/70 transition hover:border-[#f47b20]/60"
             >
               Reservas canceladas
             </Link>
