@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
+
+const INICIO_FINANCEIRO = "2027-01";
 
 type Mensalidade = {
   contrato_id: number;
@@ -19,6 +22,7 @@ type Mensalidade = {
 
 type Filtros = Promise<{
   mes?: string | string[];
+  resultado?: string | string[];
 }>;
 
 function moeda(valor: number | string) {
@@ -46,11 +50,14 @@ function mesAtual() {
   const ano = partes.find((p) => p.type === "year")?.value;
   const mes = partes.find((p) => p.type === "month")?.value;
 
-  const referencia = `${ano}-${mes}`;
+  return `${ano}-${mes}`;
+}
 
-  return referencia < "2027-01"
-    ? "2027-01"
-    : referencia;
+function mesValido(mes: string) {
+  return (
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) &&
+    mes >= INICIO_FINANCEIRO
+  );
 }
 
 function nomeMes(mes: string) {
@@ -87,7 +94,7 @@ function estiloSituacao(situacao: string) {
 
   if (situacao === "cobranca_existente") {
     return {
-      texto: "Cobrança já existente",
+      texto: "Cobrança gerada",
       classe: "bg-blue-500/10 text-blue-400",
     };
   }
@@ -97,6 +104,67 @@ function estiloSituacao(situacao: string) {
     classe: "bg-yellow-500/10 text-yellow-400",
   };
 }
+
+
+// GERACAO DAS MENSALIDADES
+
+async function gerarMensalidades(formData: FormData) {
+  "use server";
+
+  const supabase = await createClient();
+
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data: perfil, error: erroPerfil } =
+    await supabase.rpc("arena_perfil");
+
+  if (erroPerfil || perfil !== "administrador") {
+    redirect("/");
+  }
+
+  const mes = String(formData.get("mes") ?? "");
+  const confirmar = formData.get("confirmar");
+
+  if (!mesValido(mes)) {
+    redirect("/financeiro/mensalidades");
+  }
+
+  const destino = `/financeiro/mensalidades?mes=${mes}`;
+
+  if (confirmar !== "sim") {
+    redirect(`${destino}&resultado=confirmacao`);
+  }
+
+  if (mes !== mesAtual()) {
+    redirect(`${destino}&resultado=periodo`);
+  }
+
+  const { error } = await supabase.rpc(
+    "financeiro_gerar_mensalidades",
+    {
+      p_competencia: `${mes}-01`,
+    }
+  );
+
+  if (error) {
+    console.error("Erro ao gerar mensalidades:", error.message);
+
+    redirect(`${destino}&resultado=erro`);
+  }
+
+  revalidatePath("/financeiro");
+  revalidatePath("/financeiro/mensalidades");
+
+  redirect(`${destino}&resultado=sucesso`);
+}
+
+
+// CONTEUDO DA PAGINA
 
 async function ConteudoMensalidades({
   searchParams,
@@ -124,11 +192,16 @@ async function ConteudoMensalidades({
   const mesInformado =
     typeof filtros.mes === "string" ? filtros.mes : "";
 
-  const mes =
-    /^\d{4}-(0[1-9]|1[0-2])$/.test(mesInformado) &&
-    mesInformado >= "2027-01"
-      ? mesInformado
-      : mesAtual();
+  const atual = mesAtual();
+
+  const mesPadrao =
+    atual < INICIO_FINANCEIRO
+      ? INICIO_FINANCEIRO
+      : atual;
+
+  const mes = mesValido(mesInformado)
+    ? mesInformado
+    : mesPadrao;
 
   const { data, error } = await supabase.rpc(
     "financeiro_prever_mensalidades",
@@ -170,7 +243,7 @@ async function ConteudoMensalidades({
 
   const prontas = mensalidades.filter(
     (item) => item.situacao === "pronto_para_gerar"
-  ).length;
+  );
 
   const pendentes = mensalidades.filter(
     (item) => item.situacao === "vencimento_a_definir"
@@ -180,8 +253,58 @@ async function ConteudoMensalidades({
     (item) => item.situacao === "cobranca_existente"
   ).length;
 
+  const valorAGerar = prontas.reduce(
+    (total, item) => total + Number(item.mensalidade),
+    0
+  );
+
+  const podeGerar =
+    mes === atual &&
+    atual >= INICIO_FINANCEIRO &&
+    pendentes === 0 &&
+    prontas.length > 0;
+
   return (
     <div className="space-y-8">
+
+      {filtros.resultado === "sucesso" &&
+        existentes > 0 && (
+        <div className="rounded-2xl border border-green-500/30 bg-green-500/10 p-5">
+          <p className="font-bold text-green-400">
+            Geração concluída.
+          </p>
+
+          <p className="mt-2 text-sm text-white/60">
+            Existem {existentes} cobranças cadastradas
+            para este mês.
+          </p>
+        </div>
+      )}
+
+      {filtros.resultado === "erro" && (
+        <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5">
+          <p className="font-bold text-red-400">
+            Não foi possível gerar as mensalidades.
+          </p>
+
+          <p className="mt-2 text-sm text-white/60">
+            Confira os contratos e tente novamente.
+          </p>
+        </div>
+      )}
+
+      {filtros.resultado === "confirmacao" && (
+        <div className="rounded-2xl border border-yellow-500/30 bg-yellow-500/10 p-5 text-yellow-400">
+          Confirme a conferência dos valores e vencimentos.
+        </div>
+      )}
+
+      {filtros.resultado === "periodo" && (
+        <div className="rounded-2xl border border-yellow-500/30 bg-yellow-500/10 p-5 text-yellow-400">
+          A geração está disponível apenas para o mês atual.
+        </div>
+      )}
+
 
       <form
         action="/financeiro/mensalidades"
@@ -218,6 +341,7 @@ async function ConteudoMensalidades({
           {nomeMes(mes)}
         </p>
       </form>
+
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
@@ -267,6 +391,7 @@ async function ConteudoMensalidades({
 
       </div>
 
+
       {mensalidades.length > 0 && (
         <div
           className={`rounded-2xl border p-5 ${
@@ -288,11 +413,121 @@ async function ConteudoMensalidades({
           </p>
 
           <p className="mt-2 text-sm text-white/50">
-            {prontas} prontas para gerar ·{" "}
+            {prontas.length} prontas para gerar ·{" "}
             {existentes} já existentes
           </p>
         </div>
       )}
+
+
+      {/* GERACAO DE COBRANCAS */}
+
+      <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:p-8">
+
+        <h3 className="text-xl font-black">
+          Gerar mensalidades
+        </h3>
+
+        <p className="mt-2 text-sm text-white/50">
+          Crie as cobranças dos contratos referentes ao mês selecionado.
+        </p>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+
+          <div className="rounded-xl bg-black/20 p-4">
+            <p className="text-xs text-white/50">
+              Cobranças a gerar
+            </p>
+
+            <p className="mt-2 text-2xl font-black">
+              {prontas.length}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-black/20 p-4">
+            <p className="text-xs text-white/50">
+              Valor previsto a gerar
+            </p>
+
+            <p className="mt-2 text-2xl font-black text-[#f47b20]">
+              {moeda(valorAGerar)}
+            </p>
+          </div>
+
+        </div>
+
+        {podeGerar ? (
+          <form
+            action={gerarMensalidades}
+            className="mt-6 space-y-4"
+          >
+            <input
+              type="hidden"
+              name="mes"
+              value={mes}
+            />
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 p-4">
+              <input
+                type="checkbox"
+                name="confirmar"
+                value="sim"
+                required
+                className="mt-1 h-5 w-5 accent-[#f47b20]"
+              />
+
+              <span className="text-sm text-white/70">
+                Conferi os valores e vencimentos e autorizo
+                a geração das cobranças de {nomeMes(mes)}.
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-[#f47b20] px-6 py-3 font-bold text-black transition hover:opacity-90 sm:w-auto"
+            >
+              Gerar mensalidades do mês
+            </button>
+          </form>
+        ) : (
+          <div className="mt-6 space-y-3">
+
+            {mes > atual ? (
+              <p className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4 text-sm text-yellow-400">
+                A geração será liberada no início de{" "}
+                {nomeMes(mes)}.
+              </p>
+            ) : mes < atual ? (
+              <p className="text-sm text-white/50">
+                Período disponível apenas para consulta.
+              </p>
+            ) : pendentes > 0 ? (
+              <p className="text-sm text-yellow-400">
+                Existem vencimentos pendentes de definição.
+              </p>
+            ) : existentes > 0 && prontas.length === 0 ? (
+              <p className="font-semibold text-green-400">
+                Todas as cobranças deste mês já foram geradas.
+              </p>
+            ) : (
+              <p className="text-sm text-white/40">
+                Nenhuma mensalidade disponível para gerar.
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled
+              className="w-full cursor-not-allowed rounded-xl bg-white/10 px-6 py-3 font-bold text-white/30 sm:w-auto"
+            >
+              Gerar mensalidades do mês
+            </button>
+
+          </div>
+        )}
+
+      </section>
+
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-2xl font-black">
@@ -303,6 +538,7 @@ async function ConteudoMensalidades({
           {mensalidades.length} contratos
         </span>
       </div>
+
 
       {mensalidades.length === 0 ? (
         <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-12 text-center text-white/40">
@@ -404,14 +640,15 @@ async function ConteudoMensalidades({
       )}
 
       <div className="rounded-xl border border-white/10 p-4 text-sm text-white/40">
-        Esta página apresenta uma prévia contratual.
-        Nenhuma cobrança ou recebimento é registrado
-        nesta consulta.
+        A geração cria os registros de cobrança no sistema.
+        Não realiza débitos, não registra recebimentos e
+        não envia mensagens aos clientes.
       </div>
 
     </div>
   );
 }
+
 
 export default function MensalidadesPage({
   searchParams,
@@ -420,6 +657,7 @@ export default function MensalidadesPage({
 }) {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
+
       <header className="border-b border-white/10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-5">
 
@@ -451,8 +689,7 @@ export default function MensalidadesPage({
           </h2>
 
           <p className="mt-3 text-white/50">
-            Consulte os contratos, valores e vencimentos
-            de cada mês.
+            Consulte e gere as cobranças dos contratos mensais.
           </p>
         </div>
 
