@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import Link from "next/link";
 
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,7 @@ type Parametros = {
   semana?: string;
   espaco?: string;
   busca?: string;
+  retorno_jogo?: string;
 };
 
 type Evento = {
@@ -32,6 +34,7 @@ type Reserva = {
   hora_inicio: string;
   hora_fim: string;
   tipo: string | null;
+  valor: number | string | null;
   status: string | null;
   recorrente: boolean | null;
   ocupa_campo: boolean;
@@ -44,6 +47,12 @@ type Reserva = {
     | Evento
     | Evento[]
     | null;
+};
+
+type CancelamentoJogo = {
+  reserva_id: number;
+  data_jogo: string;
+  dispensa_cobranca: boolean;
 };
 
 function dataAtualArena() {
@@ -63,20 +72,15 @@ function dataAtualArena() {
 
 function adicionarDias(data: Date, quantidade: number) {
   const novaData = new Date(data);
-
   novaData.setUTCDate(
     novaData.getUTCDate() + quantidade
   );
-
   return novaData;
 }
 
 function inicioSemana(data: Date) {
   const dia = data.getUTCDay();
-
-  const deslocamento =
-    dia === 0 ? -6 : 1 - dia;
-
+  const deslocamento = dia === 0 ? -6 : 1 - dia;
   return adicionarDias(data, deslocamento);
 }
 
@@ -248,6 +252,272 @@ const estilos = {
   },
 };
 
+function inicioJogoArena(data: string, hora: string) {
+  return new Date(
+    `${data}T${hora.slice(0, 8)}-05:00`
+  ).getTime();
+}
+
+function moeda(valor: number | string | null) {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(Number(valor ?? 0));
+}
+
+function urlRetornoJogo(
+  formData: FormData,
+  retorno: string
+) {
+  const query = new URLSearchParams();
+
+  const data = String(
+    formData.get("data_jogo") ?? ""
+  );
+
+  const espaco = String(
+    formData.get("espaco") ?? ""
+  );
+
+  const busca = String(
+    formData.get("busca") ?? ""
+  ).slice(0, 200);
+
+  if (interpretarData(data)) {
+    query.set("semana", data);
+  }
+
+  if (espaco === "campo" || espaco === "area") {
+    query.set("espaco", espaco);
+  }
+
+  if (busca) {
+    query.set("busca", busca);
+  }
+
+  query.set("retorno_jogo", retorno);
+
+  return `/agenda?${query.toString()}`;
+}
+
+async function cancelarJogoIndividual(
+  formData: FormData
+) {
+  "use server";
+
+  const id = Number(formData.get("reserva_id"));
+  const data = String(formData.get("data_jogo") ?? "");
+  const dispensa = String(formData.get("dispensa") ?? "");
+
+  if (
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    !interpretarData(data) ||
+    (dispensa !== "true" && dispensa !== "false") ||
+    formData.get("confirmar") !== "sim"
+  ) {
+    redirect(urlRetornoJogo(formData, "invalido"));
+  }
+
+  const supabase = await createClient();
+
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data: resultado, error } =
+    await supabase.rpc(
+      "reservas_cancelar_jogo_fixo",
+      {
+        p_reserva_id: id,
+        p_data_jogo: data,
+        p_dispensa_esperada: dispensa === "true",
+        p_motivo:
+          String(formData.get("motivo") ?? "")
+            .trim()
+            .slice(0, 500) || null,
+      }
+    );
+
+  if (error) {
+    const msg = error.message ?? "";
+
+    const retorno = msg.includes(
+      "condição de cobrança mudou"
+    )
+      ? "mudou"
+      : msg.includes("cobrança")
+        ? "financeiro"
+        : "erro_cancelar";
+
+    redirect(urlRetornoJogo(formData, retorno));
+  }
+
+  revalidatePath("/agenda");
+  revalidatePath("/reservas/canceladas");
+
+  redirect(
+    urlRetornoJogo(
+      formData,
+      resultado?.dispensa_cobranca === true
+        ? "isento"
+        : "cobrar"
+    )
+  );
+}
+
+async function restaurarJogoIndividual(
+  formData: FormData
+) {
+  "use server";
+
+  const id = Number(formData.get("reserva_id"));
+  const data = String(formData.get("data_jogo") ?? "");
+
+  if (
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    !interpretarData(data) ||
+    formData.get("confirmar") !== "sim"
+  ) {
+    redirect(urlRetornoJogo(formData, "invalido"));
+  }
+
+  const supabase = await createClient();
+
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { error } = await supabase.rpc(
+    "reservas_restaurar_jogo_fixo",
+    {
+      p_reserva_id: id,
+      p_data_jogo: data,
+    }
+  );
+
+  if (error) {
+    redirect(
+      urlRetornoJogo(
+        formData,
+        error.code === "23P01"
+          ? "ocupado"
+          : error.message?.includes("cobrança")
+            ? "financeiro"
+            : "erro_restaurar"
+      )
+    );
+  }
+
+  revalidatePath("/agenda");
+  revalidatePath("/reservas/canceladas");
+
+  redirect(urlRetornoJogo(formData, "restaurado"));
+}
+
+function CamposJogo({
+  id,
+  data,
+  espaco,
+  busca,
+}: {
+  id: number;
+  data: string;
+  espaco: string;
+  busca: string;
+}) {
+  return (
+    <>
+      <input
+        type="hidden"
+        name="reserva_id"
+        value={id}
+      />
+      <input
+        type="hidden"
+        name="data_jogo"
+        value={data}
+      />
+      <input
+        type="hidden"
+        name="espaco"
+        value={espaco}
+      />
+      <input
+        type="hidden"
+        name="busca"
+        value={busca}
+      />
+    </>
+  );
+}
+
+const mensagensJogo: Record<
+  string,
+  { sucesso: boolean; texto: string }
+> = {
+  isento: {
+    sucesso: true,
+    texto:
+      "Jogo cancelado. Horário liberado; cliente dispensado do pagamento.",
+  },
+
+  cobrar: {
+    sucesso: true,
+    texto:
+      "Jogo cancelado. Horário liberado; diária permanece devida.",
+  },
+
+  restaurado: {
+    sucesso: true,
+    texto:
+      "Jogo restaurado. O horário voltou a ficar reservado.",
+  },
+
+  ocupado: {
+    sucesso: false,
+    texto:
+      "Não foi possível restaurar: outro agendamento ocupa esse horário.",
+  },
+
+  mudou: {
+    sucesso: false,
+    texto:
+      "O prazo de quatro horas mudou. Confira a condição e confirme novamente.",
+  },
+
+  financeiro: {
+    sucesso: false,
+    texto:
+      "Existe cobrança vinculada. A operação requer conciliação financeira.",
+  },
+
+  invalido: {
+    sucesso: false,
+    texto:
+      "Dados ou confirmação inválidos. Confira a reserva.",
+  },
+
+  erro_cancelar: {
+    sucesso: false,
+    texto:
+      "Não foi possível cancelar o jogo. Confira a data, o valor da diária e suas permissões.",
+  },
+
+  erro_restaurar: {
+    sucesso: false,
+    texto:
+      "Não foi possível restaurar o jogo. Confira se a reserva fixa e a data continuam válidas.",
+  },
+};
+
 async function Agenda({
   searchParams,
 }: {
@@ -262,6 +532,25 @@ async function Agenda({
   if (authError || !authData?.claims) {
     redirect("/auth/login");
   }
+
+  const { data: perfil, error: erroPerfil } =
+    await supabase.rpc("arena_perfil");
+
+  if (
+    erroPerfil ||
+    (perfil !== "administrador" &&
+      perfil !== "funcionario")
+  ) {
+    return (
+      <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-300">
+        Não foi possível confirmar sua autorização
+        de acesso à agenda.
+      </div>
+    );
+  }
+
+  const administrador = perfil === "administrador";
+  const agora = Date.now();
 
   const espaco =
     params.espaco === "campo"
@@ -323,6 +612,7 @@ async function Agenda({
       hora_inicio,
       hora_fim,
       tipo,
+      valor,
       status,
       recorrente,
       ocupa_campo,
@@ -356,14 +646,74 @@ async function Agenda({
     );
   }
 
+  const {
+    data: dadosCancelamentos,
+    error: erroCancelamentos,
+  } = await supabase.rpc(
+    "reservas_jogos_cancelados",
+    {
+      p_inicio: dataISO(segunda),
+      p_fim: dataISO(sabado),
+    }
+  );
+
+  if (erroCancelamentos) {
+    return (
+      <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-300">
+        Não foi possível verificar os cancelamentos
+        desta semana. Atualize a página antes de
+        consultar a disponibilidade.
+      </div>
+    );
+  }
+
   const reservas =
     (data ?? []) as unknown as Reserva[];
 
-  const totalCampo = reservas.filter(
+  const cancelamentos =
+    new Map<string, CancelamentoJogo>(
+      (
+        (dadosCancelamentos ?? []) as CancelamentoJogo[]
+      ).map(
+        (c) =>
+          [
+            `${c.reserva_id}:${c.data_jogo}`,
+            c,
+          ] as const
+      )
+    );
+
+  function cancelamentoDaReserva(reserva: Reserva) {
+    if (!reserva.recorrente) {
+      return undefined;
+    }
+
+    const indice = dias.findIndex(
+      (dia) => dia.chave === reserva.dia_semana
+    );
+
+    if (indice < 0) {
+      return undefined;
+    }
+
+    const dataJogo = dataISO(
+      adicionarDias(segunda, indice)
+    );
+
+    return cancelamentos.get(
+      `${reserva.id}:${dataJogo}`
+    );
+  }
+
+  const reservasAtivas = reservas.filter(
+    (r) => !cancelamentoDaReserva(r)
+  );
+
+  const totalCampo = reservasAtivas.filter(
     (r) => r.ocupa_campo
   ).length;
 
-  const totalArea = reservas.filter(
+  const totalArea = reservasAtivas.filter(
     (r) => r.ocupa_area_coberta
   ).length;
 
@@ -386,8 +736,12 @@ async function Agenda({
       if (termosBusca.length === 0) return true;
 
       const evento = obterEvento(reserva);
+
       const texto = normalizarBusca(
-        [nomeCliente(reserva), evento?.nome ?? ""].join(" ")
+        [
+          nomeCliente(reserva),
+          evento?.nome ?? "",
+        ].join(" ")
       );
 
       return termosBusca.every(
@@ -401,11 +755,35 @@ async function Agenda({
       !reserva.recorrente && !reserva.data
   );
 
+  const mensagem =
+    typeof params.retorno_jogo === "string" &&
+    Object.prototype.hasOwnProperty.call(
+      mensagensJogo,
+      params.retorno_jogo
+    )
+      ? mensagensJogo[params.retorno_jogo]
+      : undefined;
+
   return (
     <div className="space-y-6">
 
+      {mensagem && (
+        <div
+          role="status"
+          className={`rounded-xl border p-4 text-sm font-semibold ${
+            mensagem.sucesso
+              ? "border-green-500/30 bg-green-500/10 text-green-400"
+              : "border-red-500/30 bg-red-500/10 text-red-300"
+          }`}
+        >
+          {mensagem.texto}
+        </div>
+      )}
+
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+
         <div className="flex items-center justify-between gap-3">
+
           <Link
             href={criarLink(anterior, espaco)}
             aria-label="Semana anterior"
@@ -434,6 +812,7 @@ async function Agenda({
           >
             →
           </Link>
+
         </div>
 
         {!mesmaSemana && (
@@ -446,19 +825,22 @@ async function Agenda({
             </Link>
           </div>
         )}
+
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+
         <p className="mb-4 text-sm font-semibold text-white/60">
           Visualizar espaços
         </p>
 
         <div className="flex flex-wrap gap-2">
+
           {[
             {
               valor: "todos",
               nome: "Todos",
-              total: reservas.length,
+              total: reservasAtivas.length,
             },
             {
               valor: "campo",
@@ -473,10 +855,7 @@ async function Agenda({
           ].map((filtro) => (
             <Link
               key={filtro.valor}
-              href={criarLink(
-                segunda,
-                filtro.valor
-              )}
+              href={criarLink(segunda, filtro.valor)}
               aria-current={
                 espaco === filtro.valor
                   ? "page"
@@ -493,9 +872,11 @@ async function Agenda({
               {filtro.nome} ({filtro.total})
             </Link>
           ))}
+
         </div>
 
         <div className="mt-5 border-t border-white/10 pt-5">
+
           <p className="mb-3 text-xs font-semibold text-white/40">
             Identificação dos agendamentos
           </p>
@@ -504,7 +885,6 @@ async function Agenda({
 
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-[#f47b20]" />
-
               <span className="text-xs text-white/60">
                 Reservas convencionais
               </span>
@@ -512,7 +892,6 @@ async function Agenda({
 
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-blue-400" />
-
               <span className="text-xs text-white/60">
                 Eventos particulares
               </span>
@@ -520,23 +899,26 @@ async function Agenda({
 
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-purple-400" />
-
               <span className="text-xs text-white/60">
                 Eventos esportivos
               </span>
             </div>
 
           </div>
+
         </div>
+
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+
         <form
           action="/agenda"
           method="get"
           className="flex flex-wrap gap-3"
           key={busca}
         >
+
           <input
             type="hidden"
             name="semana"
@@ -573,15 +955,18 @@ async function Agenda({
               Limpar
             </Link>
           )}
+
         </form>
 
         {busca && (
           <div className="mt-4 space-y-2">
+
             <p className="text-sm text-white/70">
               {reservasFiltradas.length === 1
-                ? "1 agendamento encontrado"
-                : `${reservasFiltradas.length} agendamentos encontrados`}
+                ? "1 registro encontrado"
+                : `${reservasFiltradas.length} registros encontrados`}
               {" · "}
+
               <span className="font-semibold text-[#f47b20]">
                 {busca}
               </span>
@@ -589,14 +974,18 @@ async function Agenda({
 
             <p className="text-xs text-yellow-400/90">
               A pesquisa oculta os demais agendamentos.
-              Os resultados não indicam disponibilidade de horários.
+              Os resultados não indicam disponibilidade
+              de horários.
             </p>
+
           </div>
         )}
+
       </div>
 
       {semData.length > 0 && (
         <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4">
+
           <p className="text-sm font-semibold text-yellow-400">
             Existem reservas avulsas sem data específica.
           </p>
@@ -606,34 +995,29 @@ async function Agenda({
             provisoriamente até que suas datas
             sejam definidas.
           </p>
+
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {dias.map((dia, indice) => {
-          const dataDia = adicionarDias(
-            segunda,
-            indice
-          );
 
+        {dias.map((dia, indice) => {
+
+          const dataDia = adicionarDias(segunda, indice);
           const isoDia = dataISO(dataDia);
           const ehHoje = isoDia === dataISO(hoje);
 
           const reservasDoDia =
             reservasFiltradas.filter((reserva) => {
               if (reserva.recorrente) {
-                return (
-                  reserva.dia_semana === dia.chave
-                );
+                return reserva.dia_semana === dia.chave;
               }
 
               if (reserva.data) {
                 return reserva.data === isoDia;
               }
 
-              return (
-                reserva.dia_semana === dia.chave
-              );
+              return reserva.dia_semana === dia.chave;
             });
 
           return (
@@ -641,6 +1025,7 @@ async function Agenda({
               key={dia.chave}
               className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04]"
             >
+
               <div
                 className={`flex items-center justify-between gap-3 px-6 py-5 ${
                   espaco === "area"
@@ -648,6 +1033,7 @@ async function Agenda({
                     : "bg-[#f47b20]"
                 }`}
               >
+
                 <h2
                   className={`text-lg font-black uppercase ${
                     espaco === "area"
@@ -670,17 +1056,21 @@ async function Agenda({
                     HOJE
                   </span>
                 )}
+
               </div>
 
               <div className="space-y-4 p-4">
 
                 {reservasDoDia.length === 0 ? (
+
                   <div className="rounded-xl border border-dashed border-white/10 px-5 py-8 text-center text-sm text-white/30">
                     {busca
                       ? "Nenhum agendamento corresponde à pesquisa"
                       : "Sem reservas neste espaço"}
                   </div>
+
                 ) : (
+
                   reservasDoDia.map((reserva) => {
 
                     const evento = obterEvento(reserva);
@@ -688,8 +1078,7 @@ async function Agenda({
                     const modalidade =
                       identificarModalidade(reserva);
 
-                    const estilo =
-                      estilos[modalidade];
+                    const estilo = estilos[modalidade];
 
                     const ehEvento =
                       modalidade !== "convencional";
@@ -701,23 +1090,167 @@ async function Agenda({
                       evento?.nome ??
                       nomeCliente(reserva);
 
+                    const cancelamento =
+                      reserva.recorrente
+                        ? cancelamentos.get(
+                            `${reserva.id}:${isoDia}`
+                          )
+                        : undefined;
+
+                    const inicio = inicioJogoArena(
+                      isoDia,
+                      reserva.hora_inicio
+                    );
+
+                    const futuro =
+                      Number.isFinite(inicio) &&
+                      inicio > agora;
+
+                    const podeCancelar =
+                      administrador &&
+                      reserva.recorrente === true &&
+                      reserva.tipo === "diaria" &&
+                      isoDia >= "2027-01-01" &&
+                      Number(reserva.valor) > 0 &&
+                      futuro;
+
+                    const dispensa =
+                      inicio - agora >=
+                      4 * 60 * 60 * 1000;
+
+                    if (cancelamento) {
+                      return (
+                        <div
+                          key={reserva.id}
+                          className="rounded-xl border border-white/10 border-l-4 border-l-white/20 bg-[#0f0f0f] p-5"
+                        >
+
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+
+                            <div>
+                              <p className="text-lg font-bold text-white/60">
+                                {formatarHora(reserva.hora_inicio)}
+                                {" – "}
+                                {formatarHora(reserva.hora_fim)}
+                              </p>
+
+                              <p className="mt-2 break-words text-lg font-bold text-white/70">
+                                {titulo}
+                              </p>
+                            </div>
+
+                            <span className="rounded-full bg-red-500/10 px-3 py-1 text-xs font-bold text-red-400">
+                              JOGO CANCELADO
+                            </span>
+
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap gap-2">
+
+                            <span
+                              className={`rounded-full px-3 py-1 text-xs font-bold ${
+                                cancelamento.dispensa_cobranca
+                                  ? "bg-green-500/10 text-green-400"
+                                  : "bg-yellow-500/10 text-yellow-400"
+                              }`}
+                            >
+                              {cancelamento.dispensa_cobranca
+                                ? "Dispensado do pagamento"
+                                : "Diária permanece devida"}
+                            </span>
+
+                            {reserva.ocupa_campo && (
+                              <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-white/50">
+                                CAMPO
+                              </span>
+                            )}
+
+                            {reserva.ocupa_area_coberta && (
+                              <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-white/50">
+                                ÁREA COBERTA
+                              </span>
+                            )}
+
+                          </div>
+
+                          <p className="mt-3 text-xs text-white/50">
+                            Este cancelamento não ocupa o
+                            horário. As demais semanas
+                            permanecem reservadas.
+                          </p>
+
+                          {administrador && futuro && (
+
+                            <details className="mt-4 border-t border-white/10 pt-3">
+
+                              <summary className="cursor-pointer text-sm font-semibold text-[#f47b20]">
+                                Restaurar jogo
+                              </summary>
+
+                              <form
+                                action={restaurarJogoIndividual}
+                                className="mt-3 space-y-3"
+                              >
+
+                                <CamposJogo
+                                  id={reserva.id}
+                                  data={isoDia}
+                                  espaco={espaco}
+                                  busca={busca}
+                                />
+
+                                <p className="text-sm text-white/60">
+                                  A restauração somente será
+                                  possível se não houver outro
+                                  agendamento no horário.
+                                </p>
+
+                                <label className="flex items-start gap-2 text-sm text-white/70">
+
+                                  <input
+                                    type="checkbox"
+                                    name="confirmar"
+                                    value="sim"
+                                    required
+                                    className="mt-1 accent-[#f47b20]"
+                                  />
+
+                                  Confirmo a restauração
+                                  deste jogo.
+
+                                </label>
+
+                                <button
+                                  type="submit"
+                                  className="rounded-lg bg-[#f47b20] px-4 py-2 text-sm font-bold text-black"
+                                >
+                                  Confirmar restauração
+                                </button>
+
+                              </form>
+
+                            </details>
+
+                          )}
+
+                        </div>
+                      );
+                    }
+
                     return (
                       <div
                         key={reserva.id}
                         className={`rounded-xl border border-white/10 border-l-4 p-5 ${estilo.borda} ${estilo.fundo}`}
                       >
+
                         <div className="flex flex-wrap items-start justify-between gap-4">
 
                           <div className="min-w-0 flex-1">
 
                             <p className={`text-lg font-bold ${estilo.texto}`}>
-                              {formatarHora(
-                                reserva.hora_inicio
-                              )}{" "}
-                              –{" "}
-                              {formatarHora(
-                                reserva.hora_fim
-                              )}
+                              {formatarHora(reserva.hora_inicio)}
+                              {" – "}
+                              {formatarHora(reserva.hora_fim)}
                             </p>
 
                             <p className="mt-3 break-words text-lg font-bold text-white">
@@ -736,16 +1269,19 @@ async function Agenda({
 
                             {!ehEvento && (
                               <div className="mt-3">
+
                                 <span
                                   className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${estiloTipoReserva(reserva.tipo)}`}
                                 >
                                   {formatarTipo(reserva.tipo)}
                                 </span>
+
                               </div>
                             )}
 
                             {ehEvento && (
                               <div className="mt-3">
+
                                 <span
                                   className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${estilo.etiqueta}`}
                                 >
@@ -753,12 +1289,14 @@ async function Agenda({
                                     ? "EVENTO ESPORTIVO"
                                     : "EVENTO PARTICULAR"}
                                 </span>
+
                               </div>
                             )}
 
                             {eventoSemVinculo && (
                               <p className="mt-2 text-xs text-yellow-400">
-                                Dados complementares do evento indisponíveis.
+                                Dados complementares
+                                do evento indisponíveis.
                               </p>
                             )}
 
@@ -777,35 +1315,45 @@ async function Agenda({
                               )}
 
                             </div>
+
                           </div>
 
                           <div className="flex shrink-0 flex-col items-end gap-3">
 
                             {reserva.recorrente ? (
+
                               <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/50">
                                 FIXO
                               </span>
+
                             ) : reserva.data ? (
+
                               <span
                                 className={`rounded-full px-3 py-1 text-xs font-medium ${estilo.etiqueta}`}
                               >
                                 AVULSO
                               </span>
+
                             ) : (
+
                               <span className="rounded-full bg-yellow-500/10 px-3 py-1 text-xs font-medium text-yellow-400">
                                 SEM DATA
                               </span>
+
                             )}
 
                             {evento ? (
+
                               <Link
                                 href={`/eventos/${evento.id}/editar`}
                                 className={`rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition ${estilo.botao}`}
                               >
                                 Editar evento
                               </Link>
+
                             ) : ehEvento ||
                                 reserva.ocupa_area_coberta ? (
+
                               <Link
                                 href={
                                   modalidade === "esportivo"
@@ -816,26 +1364,126 @@ async function Agenda({
                               >
                                 Ver eventos
                               </Link>
+
                             ) : (
+
                               <Link
                                 href={`/reservas/${reserva.id}/editar`}
                                 className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 transition hover:border-[#f47b20]/60 hover:text-[#f47b20]"
                               >
                                 Editar
                               </Link>
+
                             )}
 
                           </div>
+
                         </div>
+
+                        {podeCancelar && (
+
+                          <details className="mt-4 border-t border-white/10 pt-3">
+
+                            <summary className="cursor-pointer text-sm font-semibold text-red-400 hover:text-red-300">
+                              Cancelar somente este jogo
+                            </summary>
+
+                            <form
+                              action={cancelarJogoIndividual}
+                              className="mt-4 space-y-3"
+                            >
+
+                              <CamposJogo
+                                id={reserva.id}
+                                data={isoDia}
+                                espaco={espaco}
+                                busca={busca}
+                              />
+
+                              <input
+                                type="hidden"
+                                name="dispensa"
+                                value={String(dispensa)}
+                              />
+
+                              <p className="text-sm text-white/70">
+                                Cancelamento de {titulo},
+                                em {formatarData(dataDia)},
+                                às {formatarHora(reserva.hora_inicio)}.
+                                Os horários das próximas semanas
+                                serão preservados.
+                              </p>
+
+                              <div
+                                className={`rounded-lg border p-3 text-sm font-semibold ${
+                                  dispensa
+                                    ? "border-green-500/30 bg-green-500/10 text-green-400"
+                                    : "border-yellow-500/30 bg-yellow-500/10 text-yellow-400"
+                                }`}
+                              >
+                                {dispensa
+                                  ? "Cancelamento antecipado: dispensado do pagamento."
+                                  : `Cancelamento com menos de quatro horas: diária de ${moeda(reserva.valor)} permanece devida.`}
+                              </div>
+
+                              <label className="block text-sm text-white/60">
+
+                                Motivo (opcional)
+
+                                <textarea
+                                  name="motivo"
+                                  maxLength={500}
+                                  rows={2}
+                                  className="mt-2 w-full rounded-lg border border-white/10 bg-[#151515] px-3 py-2 text-sm text-white outline-none focus:border-[#f47b20]"
+                                />
+
+                              </label>
+
+                              <label className="flex items-start gap-2 text-sm text-white/70">
+
+                                <input
+                                  type="checkbox"
+                                  name="confirmar"
+                                  value="sim"
+                                  required
+                                  className="mt-1 accent-[#f47b20]"
+                                />
+
+                                Confirmo o cancelamento
+                                somente desta data,
+                                nas condições acima.
+
+                              </label>
+
+                              <button
+                                type="submit"
+                                className="rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2 text-sm font-bold text-red-300 transition hover:bg-red-500/20"
+                              >
+                                Confirmar cancelamento
+                              </button>
+
+                            </form>
+
+                          </details>
+
+                        )}
+
                       </div>
                     );
+
                   })
+
                 )}
+
               </div>
+
             </section>
           );
+
         })}
+
       </div>
+
     </div>
   );
 }
@@ -847,9 +1495,13 @@ export default function AgendaPage({
 }) {
   return (
     <main className="min-h-screen bg-[#0b0b0b] text-white">
+
       <header className="border-b border-white/10">
+
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+
           <div>
+
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#f47b20]">
               Arena Sport & Bar
             </p>
@@ -857,6 +1509,7 @@ export default function AgendaPage({
             <h1 className="mt-1 text-xl font-black">
               Agenda semanal
             </h1>
+
           </div>
 
           <Link
@@ -865,13 +1518,17 @@ export default function AgendaPage({
           >
             ← Início
           </Link>
+
         </div>
+
       </header>
 
       <section className="mx-auto max-w-7xl px-6 py-12">
+
         <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
 
           <div>
+
             <h2 className="text-4xl font-black sm:text-5xl">
               Horários da semana
             </h2>
@@ -881,6 +1538,7 @@ export default function AgendaPage({
               do campo society e da área coberta
               do Arena.
             </p>
+
           </div>
 
           <div className="flex flex-wrap gap-3">
@@ -907,6 +1565,7 @@ export default function AgendaPage({
             </Link>
 
           </div>
+
         </div>
 
         <Suspense
@@ -918,7 +1577,9 @@ export default function AgendaPage({
         >
           <Agenda searchParams={searchParams} />
         </Suspense>
+
       </section>
+
     </main>
   );
 }
