@@ -286,9 +286,11 @@ function urlRetorno(form: FormData, retorno: string) {
   const busca = String(form.get("busca") ?? "").slice(0, 200);
 
   if (interpretarData(data)) query.set("semana", data);
+
   if (espaco === "campo" || espaco === "area") {
     query.set("espaco", espaco);
   }
+
   if (busca) query.set("busca", busca);
 
   query.set("retorno_jogo", retorno);
@@ -319,6 +321,7 @@ async function registrarPagamento(form: FormData) {
   }
 
   const supabase = await createClient();
+
   const { data: auth, error: erroAuth } =
     await supabase.auth.getClaims();
 
@@ -366,6 +369,7 @@ async function cancelarJogo(form: FormData) {
   }
 
   const supabase = await createClient();
+
   const { data: auth, error: erroAuth } =
     await supabase.auth.getClaims();
 
@@ -421,6 +425,7 @@ async function restaurarJogo(form: FormData) {
   }
 
   const supabase = await createClient();
+
   const { data: auth, error: erroAuth } =
     await supabase.auth.getClaims();
 
@@ -571,9 +576,13 @@ function PainelDiaria({
 
   return (
     <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs text-white/50">Valor da diária</p>
+          <p className="text-xs text-white/50">
+            Valor da diária
+          </p>
+
           <p className="mt-1 text-xl font-black text-[#f47b20]">
             {moeda(diaria.valor)}
           </p>
@@ -593,11 +602,13 @@ function PainelDiaria({
 
       {podeReceber && (
         <details className="rounded-xl border border-[#f47b20]/30 bg-orange-500/5 p-3">
+
           <summary className="cursor-pointer text-sm font-bold text-[#f47b20]">
             Registrar pagamento
           </summary>
 
           <form action={registrarPagamento} className="mt-4 space-y-4">
+
             <CamposJogo
               id={reserva.id}
               data={data}
@@ -627,6 +638,7 @@ function PainelDiaria({
               <p className="text-xs text-white/50">
                 Valor a receber
               </p>
+
               <p className="mt-1 text-xl font-black text-white">
                 {moeda(diaria.saldo_pendente)}
               </p>
@@ -634,6 +646,7 @@ function PainelDiaria({
 
             <label className="block text-sm text-white/60">
               Forma de pagamento
+
               <select
                 name="forma_pagamento"
                 required
@@ -643,6 +656,7 @@ function PainelDiaria({
                 <option value="" disabled>
                   Selecionar
                 </option>
+
                 {formasPagamento.map((forma) => (
                   <option key={forma.valor} value={forma.valor}>
                     {forma.nome}
@@ -654,6 +668,7 @@ function PainelDiaria({
             {administrador ? (
               <label className="block text-sm text-white/60">
                 Data do recebimento
+
                 <input
                   type="date"
                   name="data_recebimento"
@@ -674,6 +689,7 @@ function PainelDiaria({
 
             <label className="block text-sm text-white/60">
               Observações (opcional)
+
               <textarea
                 name="observacoes"
                 rows={2}
@@ -690,6 +706,7 @@ function PainelDiaria({
                 required
                 className="mt-1 accent-[#f47b20]"
               />
+
               Confirmo que o valor foi efetivamente recebido.
             </label>
 
@@ -699,6 +716,7 @@ function PainelDiaria({
             >
               Confirmar recebimento
             </button>
+
           </form>
         </details>
       )}
@@ -739,9 +757,11 @@ async function Agenda({
   const isoHoje = dataISO(hoje);
 
   const semanaAtual = inicioSemana(hoje);
+
   const segunda = inicioSemana(
     interpretarData(params.semana) ?? hoje
   );
+
   const sabado = adicionarDias(segunda, 5);
 
   const inicio = dataISO(segunda);
@@ -769,6 +789,7 @@ async function Agenda({
     pesquisa = busca
   ) {
     const query = new URLSearchParams();
+
     query.set("semana", dataISO(data));
 
     if (filtro !== "todos") query.set("espaco", filtro);
@@ -840,17 +861,17 @@ async function Agenda({
     resultadoReservas.data ?? []
   ) as unknown as Reserva[];
 
-  const cancelamentos = new Map(
+  const cancelamentos = new Map<string, Cancelamento>(
     ((resultadoCancelamentos.data ?? []) as Cancelamento[])
       .map((c) => [`${c.reserva_id}:${c.data_jogo}`, c] as const)
   );
 
-  const diarias = new Map(
+  const diarias = new Map<string, Diaria>(
     ((resultadoDiarias.data ?? []) as Diaria[])
       .map((d) => [`${d.reserva_id}:${d.data_jogo}`, d] as const)
   );
 
-  const fechamentos = new Map(
+  const fechamentos = new Map<string, string>(
     ((resultadoFechamentos.data ?? []) as Fechamento[])
       .map((f) => [f.data, f.motivo] as const)
   );
@@ -888,7 +909,11 @@ async function Agenda({
   const ativas = reservas.filter(reservaAtiva);
 
   const filtros = [
-    { valor: "todos", nome: "Todos", total: ativas.length },
+    {
+      valor: "todos",
+      nome: "Todos",
+      total: ativas.length,
+    },
     {
       valor: "campo",
       nome: "Campo society",
@@ -920,6 +945,7 @@ async function Agenda({
   );
 
   const retorno = params.retorno_jogo;
+
   const mensagem =
     typeof retorno === "string" &&
     Object.prototype.hasOwnProperty.call(mensagens, retorno)
@@ -950,7 +976,9 @@ async function Agenda({
       )}
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+
         <div className="flex items-center justify-between gap-3">
+
           <Link
             href={linkSemana(adicionarDias(segunda, -7), espaco)}
             aria-label="Semana anterior"
@@ -963,6 +991,7 @@ async function Agenda({
             <p className="text-xs font-semibold uppercase tracking-widest text-[#f47b20]">
               {mesmaSemana ? "Semana atual" : "Semana selecionada"}
             </p>
+
             <p className="mt-2 text-sm font-bold sm:text-xl">
               {formatarData(segunda)} a {formatarData(sabado)}
             </p>
@@ -975,26 +1004,31 @@ async function Agenda({
           >
             →
           </Link>
+
         </div>
 
         {!mesmaSemana && (
           <div className="mt-4 text-center">
+
             <Link
               href={linkSemana(semanaAtual, espaco)}
               className="inline-block rounded-lg border border-[#f47b20]/30 px-4 py-2 text-xs font-semibold text-[#f47b20]"
             >
               Voltar à semana atual
             </Link>
+
           </div>
         )}
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+
         <p className="mb-4 text-sm font-semibold text-white/60">
           Visualizar espaços
         </p>
 
         <div className="flex flex-wrap gap-2">
+
           {filtros.map((filtro) => (
             <Link
               key={filtro.valor}
@@ -1011,37 +1045,50 @@ async function Agenda({
               {filtro.nome} ({filtro.total})
             </Link>
           ))}
+
         </div>
 
         <div className="mt-5 border-t border-white/10 pt-5">
+
           <p className="mb-3 text-xs font-semibold text-white/40">
             Identificação dos agendamentos
           </p>
 
           <div className="flex flex-wrap gap-x-6 gap-y-3 text-xs text-white/60">
+
             <span className="flex items-center gap-2">
               <span
                 className="h-3 w-3 rounded-full"
                 style={{ backgroundColor: laranja }}
               />
+
               Reservas convencionais
             </span>
 
             <span className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-blue-400" />
+
               Eventos particulares
             </span>
 
             <span className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-purple-400" />
+
               Eventos esportivos
             </span>
+
           </div>
         </div>
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-        <form action="/agenda" method="get" className="flex flex-wrap gap-3" key={busca}>
+
+        <form
+          action="/agenda"
+          method="get"
+          className="flex flex-wrap gap-3"
+          key={busca}
+        >
 
           <input type="hidden" name="semana" value={inicio} />
           <input type="hidden" name="espaco" value={espaco} />
@@ -1070,16 +1117,20 @@ async function Agenda({
               Limpar
             </Link>
           )}
+
         </form>
 
         {busca && (
           <div className="mt-4 space-y-2">
+
             <p className="text-sm text-white/70">
               {filtradas.length} registro(s) encontrado(s).
             </p>
+
             <p className="text-xs text-yellow-400">
               A pesquisa oculta outros agendamentos e não indica disponibilidade.
             </p>
+
           </div>
         )}
       </div>
@@ -1108,6 +1159,7 @@ async function Agenda({
               key={dia.chave}
               className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04]"
             >
+
               <div className={`flex items-center justify-between gap-3 px-6 py-5 ${
                 espaco === "area"
                   ? "bg-blue-500 text-white"
@@ -1115,6 +1167,7 @@ async function Agenda({
                     ? "bg-[#333333] text-white"
                     : "bg-[#f47b20] text-black"
               }`}>
+
                 <h2 className="text-lg font-black uppercase">
                   {dia.nome} · {formatarData(dataDia, true)}
                 </h2>
@@ -1124,22 +1177,27 @@ async function Agenda({
                     HOJE
                   </span>
                 )}
+
               </div>
 
               <div className="space-y-4 p-4">
 
                 {fechamento && espaco !== "area" && (
                   <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4">
+
                     <p className="font-black text-yellow-400">
                       CAMPO FECHADO
                     </p>
+
                     <p className="mt-1 text-sm text-white/70">
                       {motivoFechamento}
                     </p>
+
                     <p className="mt-2 text-xs text-white/50">
                       Não haverá jogos no campo nesta data.
                       Os horários fixos das demais semanas serão mantidos.
                     </p>
+
                   </div>
                 )}
 
@@ -1154,23 +1212,33 @@ async function Agenda({
                 )}
 
                 {reservasDia.map((reserva) => {
+
                   const evento = obterEvento(reserva);
                   const mod = modalidade(reserva);
                   const estilo = estilos[mod];
-                  const titulo = evento?.nome ?? nomeCliente(reserva);
 
-                  const chave = `${reserva.id}:${isoDia}`;
+                  const titulo =
+                    evento?.nome ?? nomeCliente(reserva);
+
+                  const chave = `${reserva.id}:${isoDia}` as const;
 
                   const cancelamento = reserva.recorrente
                     ? cancelamentos.get(chave)
                     : undefined;
 
                   const diaria = diarias.get(chave);
-                  const campoFechado = fechamento && reserva.ocupa_campo;
 
-                  const inicio = inicioJogo(isoDia, reserva.hora_inicio);
-                  const futuro = Number.isFinite(inicio) && inicio > agora;
-                  const dispensa = inicio - agora >= 4 * 60 * 60 * 1000;
+                  const campoFechado =
+                    fechamento && reserva.ocupa_campo;
+
+                  const inicio =
+                    inicioJogo(isoDia, reserva.hora_inicio);
+
+                  const futuro =
+                    Number.isFinite(inicio) && inicio > agora;
+
+                  const dispensa =
+                    inicio - agora >= 4 * 60 * 60 * 1000;
 
                   const podeCancelar =
                     administrador &&
@@ -1189,6 +1257,7 @@ async function Agenda({
                         key={reserva.id}
                         className="rounded-xl border border-white/10 bg-[#0f0f0f] p-5 text-white/50"
                       >
+
                         <p className="font-bold">
                           {formatarHora(reserva.hora_inicio)} – {formatarHora(reserva.hora_fim)}
                         </p>
@@ -1208,6 +1277,7 @@ async function Agenda({
                             Existe cobrança vinculada. Solicite conferência ao administrador.
                           </p>
                         )}
+
                       </div>
                     );
                   }
@@ -1218,11 +1288,14 @@ async function Agenda({
                         key={reserva.id}
                         className="rounded-xl border border-white/10 border-l-4 border-l-white/20 bg-[#0f0f0f] p-5"
                       >
+
                         <div className="flex flex-wrap items-start justify-between gap-3">
+
                           <div>
                             <p className="text-lg font-bold text-white/60">
                               {formatarHora(reserva.hora_inicio)} – {formatarHora(reserva.hora_fim)}
                             </p>
+
                             <p className="mt-2 text-lg font-bold text-white/70">
                               {titulo}
                             </p>
@@ -1231,6 +1304,7 @@ async function Agenda({
                           <span className="rounded-full bg-red-500/10 px-3 py-1 text-xs font-bold text-red-400">
                             JOGO CANCELADO
                           </span>
+
                         </div>
 
                         <span className={`mt-3 inline-block rounded-full px-3 py-1 text-xs font-bold ${
@@ -1264,11 +1338,13 @@ async function Agenda({
 
                         {administrador && futuro && (
                           <details className="mt-4 border-t border-white/10 pt-3">
+
                             <summary className="cursor-pointer text-sm font-semibold text-[#f47b20]">
                               Restaurar jogo
                             </summary>
 
                             <form action={restaurarJogo} className="mt-3 space-y-3">
+
                               <CamposJogo
                                 id={reserva.id}
                                 data={isoDia}
@@ -1281,6 +1357,7 @@ async function Agenda({
                               </p>
 
                               <label className="flex items-start gap-2 text-sm text-white/70">
+
                                 <input
                                   type="checkbox"
                                   name="confirmar"
@@ -1288,6 +1365,7 @@ async function Agenda({
                                   required
                                   className="mt-1 accent-[#f47b20]"
                                 />
+
                                 Confirmo a restauração deste jogo.
                               </label>
 
@@ -1297,9 +1375,11 @@ async function Agenda({
                               >
                                 Confirmar restauração
                               </button>
+
                             </form>
                           </details>
                         )}
+
                       </div>
                     );
                   }
@@ -1309,9 +1389,11 @@ async function Agenda({
                       key={reserva.id}
                       className={`rounded-xl border border-white/10 border-l-4 p-5 ${estilo.borda} ${estilo.fundo}`}
                     >
+
                       <div className="flex flex-wrap items-start justify-between gap-4">
 
                         <div className="min-w-0 flex-1">
+
                           <p className={`text-lg font-bold ${estilo.texto}`}>
                             {formatarHora(reserva.hora_inicio)} – {formatarHora(reserva.hora_fim)}
                           </p>
@@ -1322,19 +1404,26 @@ async function Agenda({
 
                           {evento && (
                             <p className="mt-1 text-sm text-white/50">
-                              {mod === "esportivo" ? "Organizador: " : "Contratante: "}
+                              {mod === "esportivo"
+                                ? "Organizador: "
+                                : "Contratante: "}
+
                               {nomeCliente(reserva)}
                             </p>
                           )}
 
                           <span className={`mt-3 inline-block rounded-full px-3 py-1 text-xs font-bold ${
-                            mod === "convencional" ? estiloTipo(reserva.tipo) : estilo.etiqueta
+                            mod === "convencional"
+                              ? estiloTipo(reserva.tipo)
+                              : estilo.etiqueta
                           }`}>
+
                             {mod === "esportivo"
                               ? "EVENTO ESPORTIVO"
                               : mod === "particular"
                                 ? "EVENTO PARTICULAR"
                                 : tipoReserva(reserva.tipo)}
+
                           </span>
 
                           {mod !== "convencional" && !evento && (
@@ -1344,6 +1433,7 @@ async function Agenda({
                           )}
 
                           <div className="mt-4 flex flex-wrap gap-2">
+
                             {reserva.ocupa_campo && (
                               <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/60">
                                 CAMPO
@@ -1355,10 +1445,12 @@ async function Agenda({
                                 ÁREA COBERTA
                               </span>
                             )}
+
                           </div>
                         </div>
 
                         <div className="flex shrink-0 flex-col items-end gap-3">
+
                           <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-white/50">
                             {reserva.recorrente
                               ? "FIXO"
@@ -1379,12 +1471,15 @@ async function Agenda({
                             }
                             className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white/60 hover:border-[#f47b20]/60 hover:text-[#f47b20]"
                           >
+
                             {evento
                               ? "Editar evento"
                               : mod !== "convencional" || reserva.ocupa_area_coberta
                                 ? "Ver eventos"
                                 : "Editar"}
+
                           </Link>
+
                         </div>
                       </div>
 
@@ -1401,6 +1496,7 @@ async function Agenda({
 
                       {podeCancelar && (
                         <details className="mt-4 border-t border-white/10 pt-3">
+
                           <summary className="cursor-pointer text-sm font-semibold text-red-400">
                             Cancelar somente este jogo
                           </summary>
@@ -1431,22 +1527,26 @@ async function Agenda({
                                 ? "border-green-500/30 bg-green-500/10 text-green-400"
                                 : "border-yellow-500/30 bg-yellow-500/10 text-yellow-400"
                             }`}>
+
                               {dispensa
                                 ? "Cancelamento antecipado: dispensado do pagamento."
                                 : `Cancelamento com menos de quatro horas: diária de ${moeda(reserva.valor)} permanece devida.`}
+
                             </div>
 
                             <label className="block text-sm text-white/60">
                               Motivo (opcional)
+
                               <textarea
                                 name="motivo"
                                 rows={2}
                                 maxLength={500}
-                                className="mt-2 w-full rounded-lg border border-white/10 bg-[#151515] p-3 text-white"
+                                className="mt-2 w-full rounded-lg border border-white/10 bg-[#151515] px-3 py-2 text-sm text-white"
                               />
                             </label>
 
                             <label className="flex items-start gap-2 text-sm text-white/70">
+
                               <input
                                 type="checkbox"
                                 name="confirmar"
@@ -1454,6 +1554,7 @@ async function Agenda({
                                 required
                                 className="mt-1 accent-[#f47b20]"
                               />
+
                               Confirmo o cancelamento somente desta data.
                             </label>
 
@@ -1463,6 +1564,7 @@ async function Agenda({
                             >
                               Confirmar cancelamento
                             </button>
+
                           </form>
                         </details>
                       )}
@@ -1489,7 +1591,9 @@ export default function AgendaPage({
     <main className="min-h-screen bg-[#0b0b0b] text-white">
 
       <header className="border-b border-white/10">
+
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#f47b20]">
               Arena Sport & Bar
@@ -1506,11 +1610,14 @@ export default function AgendaPage({
           >
             ← Início
           </Link>
+
         </div>
       </header>
 
       <section className="mx-auto max-w-7xl px-6 py-12">
+
         <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+
           <div>
             <h2 className="text-4xl font-black sm:text-5xl">
               Horários da semana
@@ -1523,6 +1630,7 @@ export default function AgendaPage({
           </div>
 
           <div className="flex flex-wrap gap-3">
+
             <Link
               href="/reservas/canceladas"
               className="rounded-xl border border-white/10 px-5 py-3 text-center text-sm font-semibold text-white/70 hover:border-[#f47b20]/60"
@@ -1543,6 +1651,7 @@ export default function AgendaPage({
             >
               + Nova reserva
             </Link>
+
           </div>
         </div>
 
@@ -1553,6 +1662,7 @@ export default function AgendaPage({
         }>
           <Agenda searchParams={searchParams} />
         </Suspense>
+
       </section>
     </main>
   );
