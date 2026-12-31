@@ -27,6 +27,7 @@ async function MenuFinanceiro() {
       className="group flex flex-col rounded-2xl border border-[#f47b20]/20 bg-[#f47b20]/[0.05] p-6 transition hover:border-[#f47b20]/60 hover:bg-[#f47b20]/10 md:col-span-2"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
+
         <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
           📊
         </div>
@@ -34,6 +35,7 @@ async function MenuFinanceiro() {
         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/50">
           Administrativo
         </span>
+
       </div>
 
       <h3 className="text-xl font-bold">
@@ -159,7 +161,7 @@ export default function Home() {
             href="/clientes"
             className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
           >
-            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
               👥
             </div>
 
@@ -181,7 +183,7 @@ export default function Home() {
             href="/reservas/nova"
             className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
           >
-            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
               ⚽
             </div>
 
@@ -203,7 +205,7 @@ export default function Home() {
             href="/eventos"
             className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07] md:col-span-2"
           >
-            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
               🎉
             </div>
 
