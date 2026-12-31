@@ -18,7 +18,7 @@ const modulos = [
     icone: "🎉",
     titulo: "Eventos particulares",
     descricao:
-      "Gerencie locações do campo, área coberta e estrutura de apoio para festas e confraternizações.",
+      "Gerencie locações do campo society e da área social para eventos.",
     acao: "Gerenciar locações",
     href: "/eventos/particulares",
     disponivel: true,
@@ -145,7 +145,7 @@ async function ModuloEventos() {
             </p>
 
             <h4 className="mt-2 font-bold">
-              Área coberta e estrutura de apoio
+              Área social para eventos
             </h4>
 
             <p className="mt-2 text-sm leading-relaxed text-white/50">
