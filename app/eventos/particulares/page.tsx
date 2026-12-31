@@ -903,7 +903,7 @@ async function ConteudoEventos({
 
                     {reserva?.ocupa_area_coberta && (
                       <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs font-bold text-blue-400">
-                        ÁREA COBERTA
+                        ÁREA SOCIAL PARA EVENTOS
                       </span>
                     )}
 
@@ -930,7 +930,7 @@ async function ConteudoEventos({
                     {reserva?.ocupa_area_coberta && (
                       <div className="flex justify-between gap-3">
                         <span className="text-white/50">
-                          Área coberta
+                          Área social para eventos
                         </span>
 
                         <span>
