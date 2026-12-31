@@ -204,7 +204,7 @@ export default function ValoresEventoEsportivo({
         </p>
 
         <p className="mt-2 text-xs leading-relaxed text-white/50">
-          A área coberta permanece disponível para
+          A área social para eventos permanece disponível para
           outras locações, desde que não esteja reservada.
           O bar mantém seu funcionamento normal.
         </p>
