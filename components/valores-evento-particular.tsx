@@ -233,12 +233,12 @@ export default function ValoresEventoParticular({
           },
           {
             valor: "area",
-            titulo: "Área coberta e estrutura de apoio",
+            titulo: "Área social para eventos",
             descricao: "Locação independente do campo.",
           },
           {
             valor: "ambos",
-            titulo: "Campo + área coberta",
+            titulo: "Campo + área social para eventos",
             descricao: "Reserva simultânea dos dois espaços.",
           },
         ].map((opcao) => (
@@ -336,7 +336,7 @@ export default function ValoresEventoParticular({
               htmlFor="valor-area"
               className="mb-2 block text-sm font-semibold"
             >
-              Área coberta
+              Área social para eventos
             </label>
 
             <CampoMonetario
@@ -462,7 +462,7 @@ export default function ValoresEventoParticular({
           {ocupaArea && (
             <div className="flex justify-between gap-3">
               <span className="text-white/60">
-                Área coberta
+                Área social para eventos
               </span>
 
               <span>
