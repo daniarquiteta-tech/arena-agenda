@@ -29,6 +29,8 @@ type Arte = {
 const LARGURA = 1080;
 const ALTURA = 1920;
 
+const LARANJA = "#ff8a19";
+
 const BASE =
   "/cards/" +
   encodeURIComponent(
@@ -67,7 +69,7 @@ function carregarImagem(
         )
       );
 
-    imagem.src = endereco;
+    imagem.src = `${endereco}?v=${Date.now()}`;
   });
 }
 
@@ -96,25 +98,173 @@ function textoAjustado(
   larguraMaxima: number,
   tamanho: number,
   cor: string,
-  peso = 700
+  peso = 700,
+  alinhamento: CanvasTextAlign = "center"
 ) {
   let fonte = tamanho;
 
-  ctx.font = `${peso} ${fonte}px Arial, sans-serif`;
+  ctx.font = `${peso} ${fonte}px "Arial Narrow", Arial, sans-serif`;
 
   while (
     ctx.measureText(texto).width > larguraMaxima &&
     fonte > 16
   ) {
     fonte -= 1;
-    ctx.font = `${peso} ${fonte}px Arial, sans-serif`;
+
+    ctx.font = `${peso} ${fonte}px "Arial Narrow", Arial, sans-serif`;
   }
 
   ctx.fillStyle = cor;
-  ctx.textAlign = "center";
+  ctx.textAlign = alinhamento;
   ctx.textBaseline = "middle";
 
-  ctx.fillText(texto, x, y);
+  ctx.fillText(
+    texto,
+    x,
+    y,
+    larguraMaxima
+  );
+}
+
+function desenharRelogio(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  raio: number
+) {
+  ctx.save();
+
+  ctx.strokeStyle = LARANJA;
+
+  ctx.lineWidth = 3.4;
+
+  ctx.lineCap = "round";
+
+  ctx.beginPath();
+
+  ctx.arc(
+    x,
+    y,
+    raio,
+    0,
+    Math.PI * 2
+  );
+
+  ctx.stroke();
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    x,
+    y - raio * 0.55
+  );
+
+  ctx.lineTo(x, y);
+
+  ctx.lineTo(
+    x + raio * 0.48,
+    y + raio * 0.28
+  );
+
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function desenharCalendario(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number
+) {
+  ctx.save();
+
+  ctx.fillStyle = LARANJA;
+
+  ctx.beginPath();
+
+  ctx.arc(
+    x,
+    y,
+    23,
+    0,
+    Math.PI * 2
+  );
+
+  ctx.fill();
+
+  ctx.strokeStyle = "#101010";
+  ctx.lineWidth = 3;
+
+  ctx.lineCap = "round";
+
+  ctx.beginPath();
+
+  ctx.roundRect(
+    x - 13,
+    y - 11,
+    26,
+    24,
+    3
+  );
+
+  ctx.stroke();
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    x - 7,
+    y - 15
+  );
+
+  ctx.lineTo(
+    x - 7,
+    y - 7
+  );
+
+  ctx.moveTo(
+    x + 7,
+    y - 15
+  );
+
+  ctx.lineTo(
+    x + 7,
+    y - 7
+  );
+
+  ctx.moveTo(
+    x - 12,
+    y - 3
+  );
+
+  ctx.lineTo(
+    x + 12,
+    y - 3
+  );
+
+  ctx.stroke();
+
+  ctx.fillStyle = "#101010";
+
+  for (let linha = 0; linha < 2; linha++) {
+
+    for (
+      let coluna = 0;
+      coluna < 3;
+      coluna++
+    ) {
+
+      ctx.fillRect(
+        x - 8 + coluna * 6,
+        y + linha * 6,
+        3,
+        3
+      );
+
+    }
+
+  }
+
+  ctx.restore();
 }
 
 function desenharDia(
@@ -122,14 +272,17 @@ function desenharDia(
   dia: Dia,
   indice: number
 ) {
-  const coluna = indice % 2;
-  const linha = Math.floor(indice / 2);
+  const coluna = indice % 3;
 
-  const x = 64 + coluna * 484;
-  const y = 872 + linha * 201;
+  const linha = Math.floor(indice / 3);
 
-  const largura = 468;
-  const altura = 187;
+  const x = 48 + coluna * 332;
+
+  const y = 824 + linha * 324;
+
+  const largura = 320;
+
+  const altura = 310;
 
   const ativo =
     !dia.fechado &&
@@ -142,43 +295,59 @@ function desenharDia(
     ? "#ff7900"
     : "transparent";
 
-  ctx.shadowBlur = ativo ? 15 : 0;
+  ctx.shadowBlur = ativo ? 17 : 0;
 
   ctx.beginPath();
+
   ctx.roundRect(
     x,
     y,
     largura,
     altura,
-    18
+    20
   );
 
   ctx.fillStyle = "#080808";
+
   ctx.fill();
 
   ctx.strokeStyle = ativo
-    ? "#ff8a19"
+    ? "#ff9c38"
     : "#625444";
 
   ctx.lineWidth = 3;
+
   ctx.stroke();
 
   ctx.shadowBlur = 0;
 
   ctx.beginPath();
+
   ctx.roundRect(
     x + 12,
-    y + 10,
+    y + 12,
     largura - 24,
-    40,
-    10
+    46,
+    23
   );
 
-  ctx.fillStyle = ativo
-    ? "#f47b20"
-    : "#303030";
+  ctx.fillStyle = "#101010";
 
   ctx.fill();
+
+  ctx.strokeStyle = ativo
+    ? LARANJA
+    : "#666666";
+
+  ctx.lineWidth = 1.5;
+
+  ctx.stroke();
+
+  desenharCalendario(
+    ctx,
+    x + 35,
+    y + 35
+  );
 
   const nomeDia = dia.nome
     .replace("-feira", "")
@@ -187,94 +356,120 @@ function desenharDia(
   textoAjustado(
     ctx,
     `${nomeDia} · ${dia.data}`,
-    x + largura / 2,
-    y + 31,
-    largura - 40,
-    30,
-    ativo ? "#080808" : "#ffffff",
+    x + 181,
+    y + 35,
+    largura - 84,
+    27,
+    "#ffffff",
     900
   );
 
   if (dia.fechado) {
+
     textoAjustado(
       ctx,
       "CAMPO FECHADO",
       x + largura / 2,
-      y + 116,
-      largura - 40,
-      30,
+      y + 170,
+      largura - 35,
+      29,
       "#ffb347"
     );
 
   } else if (dia.passado) {
+
     textoAjustado(
       ctx,
       "DIA ENCERRADO",
       x + largura / 2,
-      y + 116,
-      largura - 40,
-      30,
+      y + 170,
+      largura - 35,
+      27,
       "#aaaaaa"
     );
 
   } else if (dia.horarios.length === 0) {
+
     textoAjustado(
       ctx,
-      "SEM HORÁRIOS LIVRES",
+      "SEM HORÁRIOS",
       x + largura / 2,
-      y + 116,
-      largura - 40,
-      26,
+      y + 156,
+      largura - 35,
+      28,
+      "#aaaaaa"
+    );
+
+    textoAjustado(
+      ctx,
+      "LIVRES",
+      x + largura / 2,
+      y + 188,
+      largura - 35,
+      28,
       "#aaaaaa"
     );
 
   } else {
-    const duasColunas =
-      dia.horarios.length > 4;
 
-    const quantidadeLinhas = duasColunas
-      ? Math.ceil(dia.horarios.length / 2)
-      : dia.horarios.length;
+    const quantidade =
+      dia.horarios.length;
 
-    const alturaLinha = 30;
+    const tamanhoFonte =
+      quantidade <= 4
+        ? 36
+        : quantidade <= 6
+          ? 31
+          : 28;
 
-    const inicioY =
-      y + 58 +
-      (altura - 66 -
-        quantidadeLinhas * alturaLinha) / 2 +
-      alturaLinha / 2;
+    const espacamento =
+      quantidade <= 4
+        ? 47
+        : quantidade <= 6
+          ? 37
+          : 29;
 
-    dia.horarios.forEach((horario, i) => {
-      const colunaHorario = duasColunas
-        ? Math.floor(i / 4)
-        : 0;
+    const raioRelogio =
+      quantidade <= 4
+        ? 15
+        : quantidade <= 6
+          ? 13
+          : 11;
 
-      const linhaHorario = duasColunas
-        ? i % 4
-        : i;
+    const inicioY = y + 85;
 
-      const centroX = duasColunas
-        ? x + largura * (
-            colunaHorario === 0 ? 0.25 : 0.75
-          )
-        : x + largura / 2;
+    dia.horarios.forEach(
+      (horario, i) => {
 
-      const texto =
-        `${formatarHorario(horario.inicio)}` +
-        ` – ${formatarHorario(horario.fim)}`;
+        const centroY =
+          inicioY + i * espacamento;
 
-      textoAjustado(
-        ctx,
-        texto,
-        centroX,
-        inicioY + linhaHorario * alturaLinha,
-        duasColunas
-          ? largura / 2 - 18
-          : largura - 36,
-        duasColunas ? 26 : 29,
-        "#ffffff"
-      );
-    });
+        desenharRelogio(
+          ctx,
+          x + 28,
+          centroY,
+          raioRelogio
+        );
+
+        const texto =
+          `${formatarHorario(horario.inicio)}` +
+          ` às ${formatarHorario(horario.fim)}`;
+
+        textoAjustado(
+          ctx,
+          texto,
+          x + 53,
+          centroY,
+          largura - 66,
+          tamanhoFonte,
+          "#ffffff",
+          700,
+          "left"
+        );
+
+      }
+    );
+
   }
 
   ctx.restore();
@@ -284,20 +479,28 @@ async function converterArte(
   canvas: HTMLCanvasElement,
   nome: string
 ): Promise<Arte> {
+
   const blob = await new Promise<Blob>(
     (resolve, reject) => {
+
       canvas.toBlob((resultado) => {
+
         if (!resultado) {
+
           reject(
             new Error(
               "Não foi possível salvar a imagem."
             )
           );
+
           return;
+
         }
 
         resolve(resultado);
+
       }, "image/png");
+
     }
   );
 
@@ -316,35 +519,54 @@ async function converterArte(
 
 export default function CardsDivulgacao({
   dias,
-  periodo,
 }: Propriedades) {
-  const [artes, setArtes] = useState<Arte[]>([]);
-  const [gerando, setGerando] = useState(false);
-  const [erro, setErro] = useState("");
+
+  const [artes, setArtes] =
+    useState<Arte[]>([]);
+
+  const [gerando, setGerando] =
+    useState(false);
+
+  const [erro, setErro] =
+    useState("");
 
   useEffect(() => {
+
     return () => {
+
       artes.forEach((arte) => {
+
         URL.revokeObjectURL(arte.url);
+
       });
+
     };
+
   }, [artes]);
 
   async function gerarCards() {
+
     setGerando(true);
+
     setErro("");
+
     setArtes([]);
 
     let primeiraArte: Arte | undefined;
 
     try {
+
       if (
         dias.length !== 6 ||
-        dias.some((dia) => dia.horarios.length > 8)
+        dias.some(
+          (dia) => dia.horarios.length > 8
+        )
       ) {
+
         throw new Error(
           "Confira os horários antes de gerar os cards."
         );
+
       }
 
       const [imagemBase, imagemContatos] =
@@ -363,20 +585,17 @@ export default function CardsDivulgacao({
         ALTURA
       );
 
-      textoAjustado(
-        primeira.ctx,
-        periodo,
-        LARGURA / 2,
-        838,
-        950,
-        34,
-        "#ffffff",
-        800
-      );
+      dias.forEach(
+        (dia, indice) => {
 
-      dias.forEach((dia, indice) => {
-        desenharDia(primeira.ctx, dia, indice);
-      });
+          desenharDia(
+            primeira.ctx,
+            dia,
+            indice
+          );
+
+        }
+      );
 
       primeiraArte = await converterArte(
         primeira.canvas,
@@ -393,10 +612,11 @@ export default function CardsDivulgacao({
         ALTURA
       );
 
-      const segundaArte = await converterArte(
-        segunda.canvas,
-        "02-arena-contatos.png"
-      );
+      const segundaArte =
+        await converterArte(
+          segunda.canvas,
+          "02-arena-contatos.png"
+        );
 
       setArtes([
         primeiraArte,
@@ -404,8 +624,13 @@ export default function CardsDivulgacao({
       ]);
 
     } catch (e) {
+
       if (primeiraArte) {
-        URL.revokeObjectURL(primeiraArte.url);
+
+        URL.revokeObjectURL(
+          primeiraArte.url
+        );
+
       }
 
       setErro(
@@ -415,54 +640,73 @@ export default function CardsDivulgacao({
       );
 
     } finally {
+
       setGerando(false);
+
     }
+
   }
 
   async function compartilhar(arte: Arte) {
+
     setErro("");
 
     try {
+
       if (
         navigator.share &&
         navigator.canShare?.({
           files: [arte.arquivo],
         })
       ) {
+
         await navigator.share({
           files: [arte.arquivo],
         });
 
       } else {
-        const link = document.createElement("a");
+
+        const link =
+          document.createElement("a");
 
         link.href = arte.url;
+
         link.download = arte.nome;
 
         document.body.appendChild(link);
+
         link.click();
+
         link.remove();
+
       }
 
     } catch (e) {
+
       if (
         e instanceof Error &&
         e.name === "AbortError"
       ) {
+
         return;
+
       }
 
       setErro(
         "Não foi possível compartilhar. " +
         "Utilize a opção de baixar a imagem."
       );
+
     }
+
   }
 
   return (
+
     <section className="space-y-5 rounded-2xl border border-[#f47b20]/30 bg-white/[0.04] p-5">
 
       <div>
+
         <h2 className="text-xl font-black">
           Cards para divulgação
         </h2>
@@ -476,6 +720,7 @@ export default function CardsDivulgacao({
         <p className="mt-2 text-xs text-[#f47b20]">
           Instagram Stories · 1080 × 1920 px
         </p>
+
       </div>
 
       <button
@@ -484,30 +729,38 @@ export default function CardsDivulgacao({
         disabled={gerando}
         className="w-full rounded-xl bg-[#f47b20] px-5 py-4 font-black text-black disabled:opacity-50"
       >
+
         {gerando
           ? "Gerando cards..."
           : "Gerar cards para Instagram"}
+
       </button>
 
       {erro && (
+
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
           {erro}
         </div>
+
       )}
 
       {artes.length > 0 && (
+
         <div className="grid gap-5 sm:grid-cols-2">
 
           {artes.map((arte, indice) => (
+
             <div
               key={arte.nome}
               className="space-y-3"
             >
 
               <p className="font-bold text-[#f47b20]">
+
                 {indice === 0
                   ? "1. Horários livres"
                   : "2. Reservas e contatos"}
+
               </p>
 
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -526,7 +779,9 @@ export default function CardsDivulgacao({
                 onClick={() => compartilhar(arte)}
                 className="w-full rounded-xl bg-[#f47b20] px-4 py-3 text-sm font-bold text-black"
               >
+
                 Salvar ou compartilhar
+
               </button>
 
               <a
@@ -534,15 +789,21 @@ export default function CardsDivulgacao({
                 download={arte.nome}
                 className="block rounded-xl border border-white/15 px-4 py-3 text-center text-sm font-semibold"
               >
+
                 Baixar imagem PNG
+
               </a>
 
             </div>
+
           ))}
 
         </div>
+
       )}
 
     </section>
+
   );
+
 }
