@@ -56,7 +56,9 @@ function formatarHorario(minutos: number) {
 function carregarImagem(
   endereco: string
 ): Promise<HTMLImageElement> {
+
   return new Promise((resolve, reject) => {
+
     const imagem = new Image();
 
     imagem.onload = () => resolve(imagem);
@@ -69,10 +71,13 @@ function carregarImagem(
       );
 
     imagem.src = `${endereco}?v=${Date.now()}`;
+
   });
+
 }
 
 function criarCanvas() {
+
   const canvas = document.createElement("canvas");
 
   canvas.width = LARGURA;
@@ -87,6 +92,7 @@ function criarCanvas() {
   }
 
   return { canvas, ctx };
+
 }
 
 function textoAjustado(
@@ -100,6 +106,7 @@ function textoAjustado(
   peso = 700,
   alinhamento: CanvasTextAlign = "center"
 ) {
+
   let fonte = tamanho;
 
   ctx.font = `${peso} ${fonte}px "Arial Narrow", Arial, sans-serif`;
@@ -108,9 +115,11 @@ function textoAjustado(
     ctx.measureText(texto).width > larguraMaxima &&
     fonte > 16
   ) {
+
     fonte -= 1;
 
     ctx.font = `${peso} ${fonte}px "Arial Narrow", Arial, sans-serif`;
+
   }
 
   ctx.fillStyle = cor;
@@ -123,6 +132,7 @@ function textoAjustado(
     y,
     larguraMaxima
   );
+
 }
 
 function desenharRelogio(
@@ -131,6 +141,7 @@ function desenharRelogio(
   y: number,
   raio: number
 ) {
+
   ctx.save();
 
   ctx.strokeStyle = LARANJA;
@@ -166,6 +177,7 @@ function desenharRelogio(
   ctx.stroke();
 
   ctx.restore();
+
 }
 
 function desenharCalendario(
@@ -173,6 +185,7 @@ function desenharCalendario(
   x: number,
   y: number
 ) {
+
   ctx.save();
 
   ctx.fillStyle = LARANJA;
@@ -221,21 +234,26 @@ function desenharCalendario(
   ctx.fillStyle = "#101010";
 
   for (let linha = 0; linha < 2; linha++) {
+
     for (
       let coluna = 0;
       coluna < 3;
       coluna++
     ) {
+
       ctx.fillRect(
         x - 8 + coluna * 6,
         y + linha * 6,
         3,
         3
       );
+
     }
+
   }
 
   ctx.restore();
+
 }
 
 function desenharDia(
@@ -243,6 +261,7 @@ function desenharDia(
   dia: Dia,
   indice: number
 ) {
+
   const coluna = indice % 3;
   const linha = Math.floor(indice / 3);
 
@@ -324,16 +343,32 @@ function desenharDia(
     .replace("-feira", "")
     .toUpperCase();
 
+  // Nome do dia em branco e com destaque.
+
   textoAjustado(
     ctx,
-    `${nomeDia} · ${dia.data}`,
+    nomeDia,
     eixoTextos,
     y + 35,
-    larguraTexto,
-    27,
+    161,
+    30,
     "#ffffff",
     900,
     "left"
+  );
+
+  // Data menor, em laranja e alinhada à direita.
+
+  textoAjustado(
+    ctx,
+    dia.data,
+    x + largura - 24,
+    y + 35,
+    62,
+    21,
+    LARANJA,
+    600,
+    "right"
   );
 
   if (dia.fechado) {
@@ -442,6 +477,7 @@ function desenharDia(
   }
 
   ctx.restore();
+
 }
 
 async function converterArte(
@@ -455,6 +491,7 @@ async function converterArte(
       canvas.toBlob((resultado) => {
 
         if (!resultado) {
+
           reject(
             new Error(
               "Não foi possível salvar a imagem."
@@ -462,6 +499,7 @@ async function converterArte(
           );
 
           return;
+
         }
 
         resolve(resultado);
@@ -482,6 +520,7 @@ async function converterArte(
     arquivo,
     url: URL.createObjectURL(blob),
   };
+
 }
 
 export default function CardsDivulgacao({
@@ -525,9 +564,11 @@ export default function CardsDivulgacao({
           (dia) => dia.horarios.length > 8
         )
       ) {
+
         throw new Error(
           "Confira os horários antes de gerar os cards."
         );
+
       }
 
       const [imagemBase, imagemContatos] =
@@ -585,9 +626,11 @@ export default function CardsDivulgacao({
     } catch (e) {
 
       if (primeiraArte) {
+
         URL.revokeObjectURL(
           primeiraArte.url
         );
+
       }
 
       setErro(
@@ -643,7 +686,9 @@ export default function CardsDivulgacao({
         e instanceof Error &&
         e.name === "AbortError"
       ) {
+
         return;
+
       }
 
       setErro(
