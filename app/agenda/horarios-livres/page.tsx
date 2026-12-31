@@ -5,8 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import CopiarHorarios from "./copiar";
 import CardsDivulgacao from "./cards";
 
-const ABERTURA = 16 * 60;
-const FECHAMENTO = 24 * 60;
+const ABERTURA = 960;
+const FECHAMENTO = 1440;
 const DURACAO = 60;
 
 const dias = [
@@ -55,36 +55,21 @@ function dataAtualArena() {
     day: "2-digit",
   }).formatToParts(new Date());
 
-  const ano = partes.find(
-    (p) => p.type === "year"
-  )?.value;
+  const ano = partes.find((p) => p.type === "year")?.value;
+  const mes = partes.find((p) => p.type === "month")?.value;
+  const dia = partes.find((p) => p.type === "day")?.value;
 
-  const mes = partes.find(
-    (p) => p.type === "month"
-  )?.value;
-
-  const dia = partes.find(
-    (p) => p.type === "day"
-  )?.value;
-
-  return new Date(
-    `${ano}-${mes}-${dia}T00:00:00Z`
-  );
+  return new Date(`${ano}-${mes}-${dia}T00:00:00Z`);
 }
 
 function dataISO(data: Date) {
   return data.toISOString().slice(0, 10);
 }
 
-function adicionarDias(
-  data: Date,
-  quantidade: number
-) {
+function adicionarDias(data: Date, quantidade: number) {
   const nova = new Date(data);
 
-  nova.setUTCDate(
-    nova.getUTCDate() + quantidade
-  );
+  nova.setUTCDate(nova.getUTCDate() + quantidade);
 
   return nova;
 }
@@ -107,9 +92,7 @@ function interpretarData(valor?: string) {
     return null;
   }
 
-  const data = new Date(
-    `${valor}T00:00:00Z`
-  );
+  const data = new Date(`${valor}T00:00:00Z`);
 
   if (
     Number.isNaN(data.getTime()) ||
@@ -123,24 +106,16 @@ function interpretarData(valor?: string) {
   return data;
 }
 
-function formatarData(
-  data: Date,
-  completa = false
-) {
+function formatarData(data: Date, completa = false) {
   return data.toLocaleDateString("pt-BR", {
     timeZone: "UTC",
     day: "2-digit",
     month: "2-digit",
-    ...(completa
-      ? { year: "numeric" as const }
-      : {}),
+    ...(completa ? { year: "numeric" as const } : {}),
   });
 }
 
-function paraMinutos(
-  hora: string,
-  fim = false
-) {
+function paraMinutos(hora: string, fim = false) {
   if (typeof hora !== "string") {
     return NaN;
   }
@@ -180,10 +155,7 @@ function formatarHorario(minutos: number) {
   const h = Math.floor(minutos / 60) % 24;
   const m = minutos % 60;
 
-  return (
-    `${String(h).padStart(2, "0")}:` +
-    `${String(m).padStart(2, "0")}`
-  );
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 function calcularHorariosLivres(
@@ -197,17 +169,14 @@ function calcularHorariosLivres(
     `${data}T00:00:00-05:00`
   ).getTime();
 
-  const minutosAgora =
-    (agora - meiaNoite) / 60000;
+  const minutosAgora = (agora - meiaNoite) / 60000;
 
   let cursor = Math.max(
     ABERTURA,
     Math.ceil(minutosAgora / 30) * 30
   );
 
-  while (
-    cursor + DURACAO <= FECHAMENTO
-  ) {
+  while (cursor + DURACAO <= FECHAMENTO) {
     const inicio = cursor;
     const fim = cursor + DURACAO;
 
@@ -218,13 +187,9 @@ function calcularHorariosLivres(
     );
 
     if (!conflito) {
-      horarios.push({
-        inicio,
-        fim,
-      });
+      horarios.push({ inicio, fim });
 
       cursor += DURACAO;
-
     } else {
       cursor += 30;
     }
@@ -234,10 +199,7 @@ function calcularHorariosLivres(
 }
 
 function linkSemana(data: Date) {
-  return (
-    "/agenda/horarios-livres?semana=" +
-    dataISO(data)
-  );
+  return `/agenda/horarios-livres?semana=${dataISO(data)}`;
 }
 
 async function Disponibilidade({
@@ -249,35 +211,28 @@ async function Disponibilidade({
 
   const supabase = await createClient();
 
-  const {
-    data: auth,
-    error: erroAuth,
-  } = await supabase.auth.getClaims();
+  const { data: auth, error: erroAuth } =
+    await supabase.auth.getClaims();
 
   if (erroAuth || !auth?.claims) {
     redirect("/auth/login");
   }
 
-  const {
-    data: perfil,
-    error: erroPerfil,
-  } = await supabase.rpc("arena_perfil");
+  const { data: perfil, error: erroPerfil } =
+    await supabase.rpc("arena_perfil");
 
   if (
     erroPerfil ||
-    !["administrador", "funcionario"]
-      .includes(perfil)
+    !["administrador", "funcionario"].includes(perfil)
   ) {
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-300">
-        Não foi possível confirmar
-        sua autorização de acesso.
+        Não foi possível confirmar sua autorização de acesso.
       </div>
     );
   }
 
   const hoje = dataAtualArena();
-
   const semanaAtual = inicioSemana(hoje);
 
   const solicitada = inicioSemana(
@@ -294,15 +249,13 @@ async function Disponibilidade({
   const inicio = dataISO(segunda);
   const fim = dataISO(sabado);
 
-  const mesmaSemana =
-    inicio === dataISO(semanaAtual);
+  const mesmaSemana = inicio === dataISO(semanaAtual);
 
   const [
     resultadoReservas,
     resultadoCancelamentos,
     resultadoFechamentos,
   ] = await Promise.all([
-
     supabase
       .from("reservas")
       .select(`
@@ -319,20 +272,16 @@ async function Disponibilidade({
         `recorrente.eq.true,and(data.gte.${inicio},data.lte.${fim})`
       ),
 
-    supabase.rpc(
-      "reservas_jogos_cancelados",
-      {
-        p_inicio: inicio,
-        p_fim: fim,
-      }
-    ),
+    supabase.rpc("reservas_jogos_cancelados", {
+      p_inicio: inicio,
+      p_fim: fim,
+    }),
 
     supabase
       .from("arena_fechamentos_campo")
       .select("data,motivo")
       .gte("data", inicio)
       .lte("data", fim),
-
   ]);
 
   if (
@@ -343,213 +292,160 @@ async function Disponibilidade({
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-300">
         Não foi possível consultar toda a agenda.
-        Atualize a página antes de divulgar
-        os horários disponíveis.
+        Atualize a página antes de divulgar os horários disponíveis.
       </div>
     );
   }
 
-  const reservas = (
-    resultadoReservas.data ?? []
-  ) as Reserva[];
+  const reservas = (resultadoReservas.data ?? []) as Reserva[];
+
+  const listaCancelamentos = (resultadoCancelamentos.data ?? []) as Cancelamento[];
+
+  const listaFechamentos = (resultadoFechamentos.data ?? []) as FechamentoCampo[];
 
   const cancelamentos = new Set<string>(
-    (
-      (resultadoCancelamentos.data ?? [])
-      as Cancelamento[]
-    ).map(
-      (c) =>
-        `${c.reserva_id}:${c.data_jogo}`
+    listaCancelamentos.map(
+      (c) => `${c.reserva_id}:${c.data_jogo}`
     )
   );
 
   const fechamentos = new Map<string, string>(
-    (
-      (resultadoFechamentos.data ?? [])
-      as FechamentoCampo[]
-    ).map(
+    listaFechamentos.map(
       (f) => [f.data, f.motivo] as const
     )
   );
 
-  const reservasInvalidas = reservas.some(
-    (reserva) => {
-      const inicio = paraMinutos(
-        reserva.hora_inicio
-      );
+  const reservasInvalidas = reservas.some((reserva) => {
+    const inicio = paraMinutos(reserva.hora_inicio);
+    const fim = paraMinutos(reserva.hora_fim, true);
 
-      const fim = paraMinutos(
-        reserva.hora_fim,
-        true
-      );
-
-      return (
-        !Number.isFinite(inicio) ||
-        !Number.isFinite(fim) ||
-        inicio >= fim ||
-        inicio >= 1440 ||
-        (
-          reserva.recorrente
-            ? !dias.some(
-                (d) =>
-                  d.chave === reserva.dia_semana
-              )
-            : !reserva.data
-        )
-      );
-    }
-  );
+    return (
+      !Number.isFinite(inicio) ||
+      !Number.isFinite(fim) ||
+      inicio >= fim ||
+      inicio >= 1440 ||
+      (
+        reserva.recorrente
+          ? !dias.some(
+              (d) => d.chave === reserva.dia_semana
+            )
+          : !reserva.data
+      )
+    );
+  });
 
   if (reservasInvalidas) {
     return (
       <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-5 text-yellow-400">
-        Existem reservas com dados
-        que precisam de conferência.
-        A divulgação foi bloqueada
-        para evitar informações incorretas.
+        Existem reservas com dados que precisam de conferência.
+        A divulgação foi bloqueada para evitar informações incorretas.
       </div>
     );
   }
 
   const agora = Date.now();
 
-  const isoHoje = dataISO(
-    dataAtualArena()
-  );
+  const isoHoje = dataISO(dataAtualArena());
 
-  const disponibilidade = dias.map(
-    (dia, indice) => {
-      const data = adicionarDias(
-        segunda,
-        indice
-      );
+  const disponibilidade = dias.map((dia, indice) => {
+    const data = adicionarDias(segunda, indice);
 
-      const iso = dataISO(data);
+    const iso = dataISO(data);
 
-      const fechado = fechamentos.has(iso);
+    const fechado = fechamentos.has(iso);
 
-      const passado = iso < isoHoje;
+    const passado = iso < isoHoje;
 
-      if (fechado || passado) {
-        return {
-          ...dia,
-          data,
-          iso,
-          fechado,
-          passado,
-          motivo: fechamentos.get(iso),
-          horarios: [] as Intervalo[],
-        };
-      }
-
-      const reservasDia = reservas.filter(
-        (reserva) => {
-          if (reserva.recorrente) {
-            return (
-              reserva.dia_semana === dia.chave &&
-              !cancelamentos.has(
-                `${reserva.id}:${iso}`
-              )
-            );
-          }
-
-          return reserva.data === iso;
-        }
-      );
-
-      const ocupados = reservasDia.map(
-        (reserva) => ({
-          inicio: paraMinutos(
-            reserva.hora_inicio
-          ),
-
-          fim: paraMinutos(
-            reserva.hora_fim,
-            true
-          ),
-        })
-      );
-
-      const horarios =
-        calcularHorariosLivres(
-          ocupados,
-          iso,
-          agora
-        );
-
+    if (fechado || passado) {
       return {
         ...dia,
         data,
         iso,
         fechado,
         passado,
-        motivo: undefined,
-        horarios,
+        motivo: fechamentos.get(iso),
+        horarios: [] as Intervalo[],
       };
     }
-  );
+
+    const reservasDia = reservas.filter((reserva) => {
+      if (reserva.recorrente) {
+        return (
+          reserva.dia_semana === dia.chave &&
+          !cancelamentos.has(`${reserva.id}:${iso}`)
+        );
+      }
+
+      return reserva.data === iso;
+    });
+
+    const ocupados = reservasDia.map((reserva) => ({
+      inicio: paraMinutos(reserva.hora_inicio),
+      fim: paraMinutos(reserva.hora_fim, true),
+    }));
+
+    const horarios = calcularHorariosLivres(
+      ocupados,
+      iso,
+      agora
+    );
+
+    return {
+      ...dia,
+      data,
+      iso,
+      fechado,
+      passado,
+      motivo: undefined,
+      horarios,
+    };
+  });
 
   const total = disponibilidade.reduce(
-    (soma, dia) =>
-      soma + dia.horarios.length,
+    (soma, dia) => soma + dia.horarios.length,
     0
   );
 
-  const diasComHorarios =
-    disponibilidade.filter(
-      (dia) => dia.horarios.length > 0
-    );
+  const diasComHorarios = disponibilidade.filter(
+    (dia) => dia.horarios.length > 0
+  );
 
   const periodo =
-    `${formatarData(segunda)} a ` +
-    `${formatarData(sabado, true)}`;
+    `${formatarData(segunda)} a ${formatarData(sabado, true)}`;
 
   const texto = [
     "ARENA SPORT & BAR",
     "HORÁRIOS DISPONÍVEIS",
     periodo,
     "",
-
-    ...diasComHorarios.flatMap(
-      (dia) => [
-        `${dia.nome.toUpperCase()} — ${formatarData(dia.data)}`,
-
-        ...dia.horarios.map(
-          (h) =>
-            `${formatarHorario(h.inicio)} às ${formatarHorario(h.fim)}`
-        ),
-
-        "",
-      ]
-    ),
-
+    ...diasComHorarios.flatMap((dia) => [
+      `${dia.nome.toUpperCase()} — ${formatarData(dia.data)}`,
+      ...dia.horarios.map(
+        (h) =>
+          `${formatarHorario(h.inicio)} às ${formatarHorario(h.fim)}`
+      ),
+      "",
+    ]),
     ...(total === 0
-      ? [
-          "Nenhum horário disponível neste período.",
-          "",
-        ]
+      ? ["Nenhum horário disponível neste período.", ""]
       : []),
-
     "Disponibilidade sujeita a alterações.",
     "Reserve seu horário!",
-
   ].join("\n");
 
-  const atualizadoEm =
-    new Intl.DateTimeFormat("pt-BR", {
-      timeZone: "America/Rio_Branco",
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(new Date(agora));
+  const atualizadoEm = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Rio_Branco",
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(agora));
 
-  const diasParaCard =
-    disponibilidade.map((dia) => ({
-      nome: dia.nome,
-      data: formatarData(dia.data),
-      fechado: dia.fechado,
-      passado: dia.passado,
-      horarios: dia.horarios,
-    }));
+  const diasParaCard = disponibilidade.map((dia) => ({
+    nome: dia.nome,
+    data: formatarData(dia.data),
+    fechado: dia.fechado,
+    passado: dia.passado,
+    horarios: dia.horarios,
+  }));
 
   return (
     <div className="space-y-6">
@@ -567,9 +463,7 @@ async function Disponibilidade({
           ) : (
 
             <Link
-              href={linkSemana(
-                adicionarDias(segunda, -7)
-              )}
+              href={linkSemana(adicionarDias(segunda, -7))}
               prefetch={false}
               aria-label="Semana anterior"
               className="rounded-xl border border-white/10 px-4 py-3 text-xl font-bold"
@@ -594,9 +488,7 @@ async function Disponibilidade({
           </div>
 
           <Link
-            href={linkSemana(
-              adicionarDias(segunda, 7)
-            )}
+            href={linkSemana(adicionarDias(segunda, 7))}
             prefetch={false}
             aria-label="Próxima semana"
             className="rounded-xl border border-white/10 px-4 py-3 text-xl font-bold"
@@ -607,7 +499,6 @@ async function Disponibilidade({
         </div>
 
         {!mesmaSemana && (
-
           <div className="mt-4 text-center">
 
             <Link
@@ -619,7 +510,6 @@ async function Disponibilidade({
             </Link>
 
           </div>
-
         )}
 
       </div>
@@ -703,28 +593,26 @@ async function Disponibilidade({
 
               ) : (
 
-                dia.horarios.map(
-                  (horario) => (
+                dia.horarios.map((horario) => (
 
-                    <div
-                      key={horario.inicio}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3"
-                    >
+                  <div
+                    key={horario.inicio}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3"
+                  >
 
-                      <span className="font-bold text-green-400">
-                        {formatarHorario(horario.inicio)}
-                        {" às "}
-                        {formatarHorario(horario.fim)}
-                      </span>
+                    <span className="font-bold text-green-400">
+                      {formatarHorario(horario.inicio)}
+                      {" às "}
+                      {formatarHorario(horario.fim)}
+                    </span>
 
-                      <span className="rounded-full bg-green-500/10 px-2 py-1 text-xs font-semibold text-green-400">
-                        Livre
-                      </span>
+                    <span className="rounded-full bg-green-500/10 px-2 py-1 text-xs font-semibold text-green-400">
+                      Livre
+                    </span>
 
-                    </div>
+                  </div>
 
-                  )
-                )
+                ))
 
               )}
 
@@ -737,15 +625,10 @@ async function Disponibilidade({
       </div>
 
       <div className="rounded-xl border border-white/10 p-4 text-xs leading-relaxed text-white/50">
-
-        Os horários são calculados conforme
-        as reservas e os fechamentos registrados
-        no sistema.
-
-        Atualize a disponibilidade antes de
-        gerar uma nova arte, divulgar ou
-        confirmar uma reserva.
-
+        Os horários são calculados conforme as reservas
+        e os fechamentos registrados no sistema.
+        Atualize a disponibilidade antes de gerar uma
+        nova arte, divulgar ou confirmar uma reserva.
       </div>
 
     </div>
@@ -757,7 +640,6 @@ export default function HorariosLivresPage({
 }: {
   searchParams: Promise<Parametros>;
 }) {
-
   return (
 
     <main className="min-h-screen bg-[#0b0b0b] text-white">
@@ -799,8 +681,8 @@ export default function HorariosLivresPage({
 
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/50">
             Consulte os horários livres do campo,
-            copie as informações ou gere os
-            cards para divulgação no Instagram.
+            copie as informações ou gere os cards
+            para divulgação no Instagram.
           </p>
 
           <p className="mt-3 text-sm font-semibold text-[#f47b20]">
