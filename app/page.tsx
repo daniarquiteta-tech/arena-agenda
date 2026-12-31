@@ -27,7 +27,6 @@ async function MenuFinanceiro() {
       className="group flex flex-col rounded-2xl border border-[#f47b20]/20 bg-[#f47b20]/[0.05] p-6 transition hover:border-[#f47b20]/60 hover:bg-[#f47b20]/10 md:col-span-2"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-
         <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
           📊
         </div>
@@ -35,7 +34,6 @@ async function MenuFinanceiro() {
         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/50">
           Administrativo
         </span>
-
       </div>
 
       <h3 className="text-xl font-bold">
@@ -136,6 +134,28 @@ export default function Home() {
           </Link>
 
           <Link
+            href="/agenda/horarios-livres"
+            className="group flex flex-col rounded-2xl border border-[#f47b20]/30 bg-[#f47b20]/[0.05] p-6 transition hover:border-[#f47b20]/60 hover:bg-[#f47b20]/10"
+          >
+            <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-[#f47b20] text-xl text-black">
+              🕒
+            </div>
+
+            <h3 className="text-xl font-bold">
+              Horários livres
+            </h3>
+
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-white/50">
+              Consulte a disponibilidade do campo e gere
+              automaticamente os cards para Instagram e WhatsApp.
+            </p>
+
+            <p className="mt-8 text-sm font-semibold text-[#f47b20]">
+              Gerar cards →
+            </p>
+          </Link>
+
+          <Link
             href="/clientes"
             className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
           >
@@ -181,7 +201,7 @@ export default function Home() {
 
           <Link
             href="/eventos"
-            className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07]"
+            className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-6 transition hover:border-[#f47b20]/60 hover:bg-white/[0.07] md:col-span-2"
           >
             <div className="mb-8 flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xl">
               🎉
