@@ -93,7 +93,6 @@ function urlRetorno(form: FormData, retorno: string) {
   }
 
   query.set("retorno_avulsa", retorno);
-
   return `/agenda?${query.toString()}`;
 }
 
@@ -183,6 +182,23 @@ async function encerrarAvulsa(form: FormData) {
     redirect("/auth/login");
   }
 
+  const { data: perfil, error: erroPerfil } =
+    await supabase.rpc("arena_perfil");
+
+  if (
+    erroPerfil ||
+    !["administrador", "funcionario"].includes(perfil)
+  ) {
+    redirect(urlRetorno(form, "acesso_restrito"));
+  }
+
+  if (
+    tipo === "nao_compareceu" &&
+    perfil !== "administrador"
+  ) {
+    redirect(urlRetorno(form, "acesso_restrito"));
+  }
+
   const { data: resultado, error } =
     await supabase.rpc(
       "financeiro_encerrar_reserva_avulsa",
@@ -243,6 +259,13 @@ async function registrarDevolucao(form: FormData) {
     redirect("/auth/login");
   }
 
+  const { data: perfil, error: erroPerfil } =
+    await supabase.rpc("arena_perfil");
+
+  if (erroPerfil || perfil !== "administrador") {
+    redirect(urlRetorno(form, "acesso_restrito"));
+  }
+
   const { data: resultado, error } =
     await supabase.rpc(
       "financeiro_registrar_devolucao_avulsa",
@@ -280,11 +303,15 @@ const mensagens: Record<
   },
   devolucao_pendente: {
     sucesso: true,
-    texto: "Reserva encerrada. Existe um valor pendente de devolução ao cliente.",
+    texto: "Reserva encerrada. Existe um valor pendente de devolução ao cliente. A devolução deverá ser realizada por um administrador.",
   },
   devolvido: {
     sucesso: true,
     texto: "Devolução registrada com sucesso.",
+  },
+  acesso_restrito: {
+    sucesso: false,
+    texto: "Você não possui autorização para realizar esta operação.",
   },
   invalido: {
     sucesso: false,
@@ -439,7 +466,6 @@ export function PainelAvulsa({
     inicio - agora >= 4 * 60 * 60 * 1000;
 
   const podeCancelar =
-    administrador &&
     Number.isFinite(inicio) &&
     agora < inicio;
 
@@ -452,7 +478,6 @@ export function PainelAvulsa({
     <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-
         <span className="text-sm font-semibold text-white/60">
           Financeiro da reserva
         </span>
@@ -470,9 +495,7 @@ export function PainelAvulsa({
               ? "Saldo atrasado"
               : "Sinal recebido"}
         </span>
-
       </div>
-
 
       <div className="space-y-3 rounded-xl bg-black/20 p-4">
 
@@ -480,7 +503,6 @@ export function PainelAvulsa({
           <span className="text-white/50">
             Valor total
           </span>
-
           <strong>{moeda(avulsa.valor)}</strong>
         </div>
 
@@ -488,7 +510,6 @@ export function PainelAvulsa({
           <span className="text-white/50">
             Sinal recebido
           </span>
-
           <strong className="text-green-400">
             {moeda(avulsa.sinal)}
           </strong>
@@ -498,33 +519,27 @@ export function PainelAvulsa({
           <span className="text-white/50">
             Total recebido
           </span>
-
           <strong className="text-green-400">
             {moeda(avulsa.recebido)}
           </strong>
         </div>
 
         <div className="flex justify-between gap-3 border-t border-white/10 pt-3">
-
           <span className="text-sm text-white/60">
             Saldo a receber
           </span>
-
           <strong className="text-lg text-[#f47b20]">
             {moeda(avulsa.saldo_pendente)}
           </strong>
-
         </div>
 
       </div>
-
 
       {avulsa.data_jogo > hoje && saldo > 0 && (
         <p className="text-xs text-white/50">
           O saldo será recebido a partir do dia do jogo.
         </p>
       )}
-
 
       {podeReceber && (
         <details className="rounded-xl border border-[#f47b20]/30 bg-orange-500/5 p-3">
@@ -553,11 +568,9 @@ export function PainelAvulsa({
               value={randomUUID()}
             />
 
-
             <p className="text-xl font-black text-[#f47b20]">
               {moeda(avulsa.saldo_pendente)}
             </p>
-
 
             <label className="block text-sm text-white/60">
               Forma de pagamento
@@ -579,7 +592,6 @@ export function PainelAvulsa({
                 ))}
               </select>
             </label>
-
 
             {administrador ? (
               <label className="block text-sm text-white/60">
@@ -603,7 +615,6 @@ export function PainelAvulsa({
               />
             )}
 
-
             <label className="block text-sm text-white/60">
               Observações (opcional)
 
@@ -614,7 +625,6 @@ export function PainelAvulsa({
                 className={`mt-2 ${campoClasse}`}
               />
             </label>
-
 
             <label className="flex items-start gap-2 text-sm text-white/70">
               <input
@@ -628,7 +638,6 @@ export function PainelAvulsa({
               Confirmo que recebi o saldo integral.
             </label>
 
-
             <button
               type="submit"
               className="w-full rounded-lg bg-[#f47b20] px-4 py-3 text-sm font-black text-black"
@@ -640,7 +649,6 @@ export function PainelAvulsa({
 
         </details>
       )}
-
 
       {podeCancelar && (
         <details className="rounded-xl border border-red-500/20 p-3">
@@ -667,15 +675,19 @@ export function PainelAvulsa({
               }
             />
 
-
             <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-400">
-
               {antecipado
                 ? "Cancelamento antecipado. O valor recebido ficará pendente de devolução."
-                : "Cancelamento tardio. O sinal será retido e o saldo dispensado."}
-
+                : "Cancelamento tardio. O sinal será retido e o saldo dispensado. Eventuais valores excedentes ficarão pendentes de devolução."}
             </div>
 
+            {!administrador && (
+              <p className="text-xs text-white/60">
+                O cancelamento libera o horário na agenda.
+                Qualquer devolução de dinheiro deverá ser
+                encaminhada a um administrador.
+              </p>
+            )}
 
             <label className="block text-sm text-white/60">
               Motivo (opcional)
@@ -687,7 +699,6 @@ export function PainelAvulsa({
                 className={`mt-2 ${campoClasse}`}
               />
             </label>
-
 
             <label className="flex items-start gap-2 text-sm text-white/70">
               <input
@@ -701,7 +712,6 @@ export function PainelAvulsa({
               Confirmo o cancelamento e suas condições financeiras.
             </label>
 
-
             <button
               type="submit"
               className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-300"
@@ -713,7 +723,6 @@ export function PainelAvulsa({
 
         </details>
       )}
-
 
       {podeRegistrarFalta && (
         <details className="rounded-xl border border-red-500/20 p-3">
@@ -736,12 +745,10 @@ export function PainelAvulsa({
               value="nao_compareceu"
             />
 
-
             <p className="text-sm text-yellow-400">
               O sinal será retido. O saldo será dispensado.
               Se houver pagamento excedente, será registrada uma devolução pendente.
             </p>
-
 
             <label className="block text-sm text-white/60">
               Observações (opcional)
@@ -754,7 +761,6 @@ export function PainelAvulsa({
               />
             </label>
 
-
             <label className="flex items-start gap-2 text-sm text-white/70">
               <input
                 type="checkbox"
@@ -766,7 +772,6 @@ export function PainelAvulsa({
 
               Confirmo que o cliente não compareceu ao jogo.
             </label>
-
 
             <button
               type="submit"
@@ -824,7 +829,6 @@ export function HistoricoAvulsas({
         </p>
       </div>
 
-
       <div className="grid gap-4 md:grid-cols-2">
 
         {encerradas.map((avulsa) => (
@@ -848,7 +852,6 @@ export function HistoricoAvulsas({
                 "Encerrada"}
             </span>
 
-
             {administrador && (
               <>
 
@@ -865,7 +868,6 @@ export function HistoricoAvulsas({
                   </div>
 
                   <div className="flex justify-between gap-3">
-
                     <span className="text-white/50">
                       {avulsa.devolucao_pendente
                         ? "Devolução pendente"
@@ -875,11 +877,9 @@ export function HistoricoAvulsas({
                     <strong className="text-[#f47b20]">
                       {moeda(avulsa.valor_devolver)}
                     </strong>
-
                   </div>
 
                 </div>
-
 
                 {avulsa.devolucao_pendente && (
                   <details className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-3">
@@ -887,7 +887,6 @@ export function HistoricoAvulsas({
                     <summary className="cursor-pointer text-sm font-bold text-yellow-400">
                       Registrar devolução
                     </summary>
-
 
                     <form
                       action={registrarDevolucao}
@@ -900,20 +899,16 @@ export function HistoricoAvulsas({
                         busca={busca}
                       />
 
-
                       <p className="text-xl font-black text-yellow-400">
                         {moeda(avulsa.valor_devolver)}
                       </p>
-
 
                       <p className="text-xs text-white/60">
                         Confirme somente após devolver efetivamente o dinheiro ao cliente.
                         O aplicativo não realiza transferências bancárias.
                       </p>
 
-
                       <label className="flex items-start gap-2 text-sm text-white/70">
-
                         <input
                           type="checkbox"
                           name="confirmar"
@@ -923,9 +918,7 @@ export function HistoricoAvulsas({
                         />
 
                         Confirmo que devolvi o valor integral ao cliente.
-
                       </label>
-
 
                       <button
                         type="submit"
@@ -933,7 +926,6 @@ export function HistoricoAvulsas({
                       >
                         Confirmar devolução
                       </button>
-
 
                     </form>
 
