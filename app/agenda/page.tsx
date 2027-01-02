@@ -727,6 +727,7 @@ function PainelDiaria({
           </form>
         </details>
       )}
+
     </div>
   );
 }
@@ -1040,16 +1041,15 @@ async function Agenda({
 
         {!mesmaSemana && (
           <div className="mt-4 text-center">
-
             <Link
               href={linkSemana(semanaAtual, espaco)}
               className="inline-block rounded-lg border border-[#f47b20]/30 px-4 py-2 text-xs font-semibold text-[#f47b20]"
             >
               Voltar à semana atual
             </Link>
-
           </div>
         )}
+
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
@@ -1164,6 +1164,7 @@ async function Agenda({
 
           </div>
         )}
+
       </div>
 
       {semData && (
@@ -1259,6 +1260,7 @@ async function Agenda({
 
                   const diaria = diarias.get(chave);
                   const avulsa = mapaAvulsas.get(chave);
+
                   const ehAvulsaFinanceira =
                     reserva.recorrente === false &&
                     reserva.tipo === "diaria" &&
@@ -1279,7 +1281,6 @@ async function Agenda({
                     inicio - agora >= 4 * 60 * 60 * 1000;
 
                   const podeCancelar =
-                    administrador &&
                     reserva.recorrente === true &&
                     reserva.tipo === "diaria" &&
                     reserva.ocupa_campo &&
@@ -1497,7 +1498,7 @@ async function Agenda({
                                 : "SEM DATA"}
                           </span>
 
-                          {!ehAvulsaFinanceira && (
+                          {administrador && !ehAvulsaFinanceira && (
                             <Link
                               href={
                                 evento
@@ -1623,6 +1624,7 @@ async function Agenda({
                     </div>
                   );
                 })}
+
               </div>
             </section>
           );
@@ -1638,6 +1640,7 @@ async function Agenda({
           busca={busca}
         />
       )}
+
     </div>
   );
 }
