@@ -10,6 +10,11 @@ import {
   MensagemAvulsa,
   type Avulsa,
 } from "./avulsas";
+import {
+  MensagemReagendamentoFixo,
+  OperacoesReagendamentoFixo,
+  type ReagendamentoFixo,
+} from "./fixos-reagendados";
 
 const dias = [
   { chave: "segunda", nome: "Segunda" },
@@ -26,6 +31,7 @@ type Parametros = {
   busca?: string;
   retorno_jogo?: string;
   retorno_avulsa?: string;
+  retorno_fixo?: string;
 };
 
 type Evento = {
@@ -287,7 +293,6 @@ const mensagens: Record<
 
 function urlRetorno(form: FormData, retorno: string) {
   const query = new URLSearchParams();
-
   const data = String(form.get("data_jogo") ?? "");
   const espaco = String(form.get("espaco") ?? "");
   const busca = String(form.get("busca") ?? "").slice(0, 200);
@@ -491,6 +496,7 @@ function PainelDiaria({
   espaco,
   busca,
   erroFinanceiro,
+  reagendado = false,
 }: {
   reserva: Reserva;
   diaria?: Diaria;
@@ -500,10 +506,11 @@ function PainelDiaria({
   espaco: string;
   busca: string;
   erroFinanceiro: boolean;
+  reagendado?: boolean;
 }) {
   if (
     reserva.tipo !== "diaria" ||
-    !reserva.recorrente ||
+    (!reserva.recorrente && !reagendado) ||
     !reserva.ocupa_campo ||
     reserva.ocupa_area_coberta ||
     data < "2027-01-01"
@@ -526,7 +533,6 @@ function PainelDiaria({
           <span className="text-sm text-white/50">
             Valor previsto
           </span>
-
           <span className="font-bold text-[#f47b20]">
             {moeda(reserva.valor)}
           </span>
@@ -727,7 +733,6 @@ function PainelDiaria({
           </form>
         </details>
       )}
-
     </div>
   );
 }
@@ -812,6 +817,7 @@ async function Agenda({
     resultadoDiarias,
     resultadoFechamentos,
     resultadoAvulsas,
+    resultadoReagendamentos,
   ] = await Promise.all([
     supabase
       .from("reservas")
@@ -830,7 +836,7 @@ async function Agenda({
         clientes(nome),
         eventos(id,nome,categoria)
       `)
-      .eq("status", "reservado")
+      .in("status", ["reservado", "cancelado"])
       .or(
         `recorrente.eq.true,data.is.null,and(data.gte.${inicio},data.lte.${fim})`
       )
@@ -856,12 +862,18 @@ async function Agenda({
       p_inicio: inicio,
       p_fim: fim,
     }),
+
+    supabase.rpc("reservas_reagendamentos_fixos_da_semana", {
+      p_inicio: inicio,
+      p_fim: fim,
+    }),
   ]);
 
   if (
     resultadoReservas.error ||
     resultadoCancelamentos.error ||
-    resultadoFechamentos.error
+    resultadoFechamentos.error ||
+    resultadoReagendamentos.error
   ) {
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-300">
@@ -871,9 +883,29 @@ async function Agenda({
     );
   }
 
-  const reservas = (
-    resultadoReservas.data ?? []
-  ) as unknown as Reserva[];
+  const reagendamentos =
+    (resultadoReagendamentos.data ?? []) as ReagendamentoFixo[];
+
+  const mapaOrigens = new Map<string, ReagendamentoFixo>(
+    reagendamentos.map((r) => [
+      `${r.reserva_original_id}:${r.data_original}`,
+      r
+    ] as const)
+  );
+
+  const mapaDestinos = new Map<string, ReagendamentoFixo>(
+    reagendamentos.map((r) => [
+      `${r.reserva_nova_id}:${r.nova_data}`,
+      r
+    ] as const)
+  );
+
+  const reservas = ((resultadoReservas.data ?? []) as unknown as Reserva[])
+    .filter((r) =>
+      r.status === "reservado" ||
+      (r.status === "cancelado" && !r.recorrente &&
+        mapaDestinos.has(`${r.id}:${r.data}`))
+    );
 
   const cancelamentos = new Map<string, Cancelamento>(
     ((resultadoCancelamentos.data ?? []) as Cancelamento[])
@@ -914,6 +946,10 @@ async function Agenda({
 
   function reservaAtiva(reserva: Reserva) {
     const data = dataReserva(reserva);
+
+    if (reserva.status !== "reservado") return false;
+
+    if (mapaOrigens.has(`${reserva.id}:${data}`)) return false;
 
     if (
       reserva.recorrente &&
@@ -979,8 +1015,13 @@ async function Agenda({
 
       <MensagemAvulsa retorno={params.retorno_avulsa} />
 
+      <MensagemReagendamentoFixo retorno={params.retorno_fixo} />
+
       {resultadoAvulsas.error && (
-        <div role="alert" className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-400">
+        <div
+          role="alert"
+          className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-400"
+        >
           Não foi possível consultar o financeiro das reservas avulsas.
           Os agendamentos continuam visíveis, mas os recebimentos,
           cancelamentos e devoluções das avulsas estão indisponíveis nesta consulta.
@@ -1092,19 +1133,16 @@ async function Agenda({
                 className="h-3 w-3 rounded-full"
                 style={{ backgroundColor: laranja }}
               />
-
               Reservas convencionais
             </span>
 
             <span className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-blue-400" />
-
               Eventos particulares
             </span>
 
             <span className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-purple-400" />
-
               Eventos esportivos
             </span>
 
@@ -1254,14 +1292,19 @@ async function Agenda({
 
                   const chave = `${reserva.id}:${isoDia}` as const;
 
-                  const cancelamento = reserva.recorrente
-                    ? cancelamentos.get(chave)
-                    : undefined;
+                  const reagendamentoOrigem = mapaOrigens.get(chave);
+                  const reagendamentoDestino = mapaDestinos.get(chave);
+
+                  const cancelamento =
+                    reserva.recorrente || reagendamentoDestino
+                      ? cancelamentos.get(chave)
+                      : undefined;
 
                   const diaria = diarias.get(chave);
                   const avulsa = mapaAvulsas.get(chave);
 
                   const ehAvulsaFinanceira =
+                    !reagendamentoDestino &&
                     reserva.recorrente === false &&
                     reserva.tipo === "diaria" &&
                     reserva.ocupa_campo &&
@@ -1290,7 +1333,64 @@ async function Agenda({
                     futuro &&
                     !campoFechado;
 
-                  if (campoFechado) {
+                  if (reagendamentoOrigem) {
+                    const destino = interpretarData(
+                      reagendamentoOrigem.nova_data
+                    );
+
+                    return (
+                      <div
+                        key={reserva.id}
+                        className="rounded-xl border border-white/10 border-l-4 border-l-blue-400/60 bg-[#0f0f0f] p-5"
+                      >
+
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+
+                          <div>
+                            <p className="text-lg font-bold text-white/60">
+                              {formatarHora(reserva.hora_inicio)} – {formatarHora(reserva.hora_fim)}
+                            </p>
+
+                            <p className="mt-2 text-lg font-bold text-white/70">
+                              {titulo}
+                            </p>
+                          </div>
+
+                          <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs font-bold text-blue-400">
+                            JOGO REAGENDADO
+                          </span>
+
+                        </div>
+
+                        <p className="mt-3 text-sm text-blue-300">
+                          Transferência registrada para{" "}
+                          {destino
+                            ? formatarData(destino)
+                            : reagendamentoOrigem.nova_data}
+                          {" · "}
+                          {formatarHora(reagendamentoOrigem.novo_inicio)}
+                          {" – "}
+                          {formatarHora(reagendamentoOrigem.novo_fim)}.
+                        </p>
+
+                        <p className="mt-2 text-xs text-white/50">
+                          Horário original liberado. As próximas semanas permanecem reservadas.
+                        </p>
+
+                        {destino && (
+                          <Link
+                            href={linkSemana(inicioSemana(destino), espaco)}
+                            className="mt-3 inline-block text-sm font-semibold text-[#f47b20]"
+                          >
+                            Consultar semana do reagendamento →
+                          </Link>
+                        )}
+
+                      </div>
+                    );
+                  }
+
+                  if (campoFechado && !(reagendamentoDestino && cancelamento)) {
                     return (
                       <div
                         key={reserva.id}
@@ -1341,7 +1441,9 @@ async function Agenda({
                           </div>
 
                           <span className="rounded-full bg-red-500/10 px-3 py-1 text-xs font-bold text-red-400">
-                            JOGO CANCELADO
+                            {reagendamentoDestino
+                              ? "JOGO REAGENDADO CANCELADO"
+                              : "JOGO CANCELADO"}
                           </span>
 
                         </div>
@@ -1372,10 +1474,11 @@ async function Agenda({
                             espaco={espaco}
                             busca={busca}
                             erroFinanceiro={!!resultadoDiarias.error}
+                            reagendado={!!reagendamentoDestino}
                           />
                         )}
 
-                        {administrador && futuro && (
+                        {administrador && futuro && !reagendamentoDestino && (
                           <details className="mt-4 border-t border-white/10 pt-3">
 
                             <summary className="cursor-pointer text-sm font-semibold text-[#f47b20]">
@@ -1423,6 +1526,28 @@ async function Agenda({
                     );
                   }
 
+                  if (reserva.status !== "reservado") {
+                    return (
+                      <div
+                        key={reserva.id}
+                        className="rounded-xl border border-white/10 bg-[#0f0f0f] p-5"
+                      >
+                        <p className="font-bold text-white/60">
+                          {formatarHora(reserva.hora_inicio)} – {formatarHora(reserva.hora_fim)} · {titulo}
+                        </p>
+
+                        <p className="mt-2 text-sm text-red-400">
+                          Jogo reagendado cancelado.
+                        </p>
+
+                        <p className="mt-2 text-xs text-yellow-400">
+                          Detalhes do cancelamento indisponíveis.
+                          Solicite conferência ao administrador.
+                        </p>
+                      </div>
+                    );
+                  }
+
                   return (
                     <div
                       key={reserva.id}
@@ -1440,6 +1565,13 @@ async function Agenda({
                           <p className="mt-3 break-words text-lg font-bold">
                             {titulo}
                           </p>
+
+                          {reagendamentoDestino && (
+                            <p className="mt-2 text-xs text-blue-300">
+                              Jogo fixo transferido de{" "}
+                              {reagendamentoDestino.data_original.split("-").reverse().join("/")}.
+                            </p>
+                          )}
 
                           {evento && (
                             <p className="mt-1 text-sm text-white/50">
@@ -1491,14 +1623,16 @@ async function Agenda({
                         <div className="flex shrink-0 flex-col items-end gap-3">
 
                           <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-white/50">
-                            {reserva.recorrente
-                              ? "FIXO"
-                              : reserva.data
-                                ? "AVULSO"
-                                : "SEM DATA"}
+                            {reagendamentoDestino
+                              ? "REAGENDADO"
+                              : reserva.recorrente
+                                ? "FIXO"
+                                : reserva.data
+                                  ? "AVULSO"
+                                  : "SEM DATA"}
                           </span>
 
-                          {administrador && !ehAvulsaFinanceira && (
+                          {administrador && !ehAvulsaFinanceira && !reagendamentoDestino && (
                             <Link
                               href={
                                 evento
@@ -1544,7 +1678,27 @@ async function Agenda({
                         espaco={espaco}
                         busca={busca}
                         erroFinanceiro={!!resultadoDiarias.error}
+                        reagendado={!!reagendamentoDestino}
                       />
+
+                      {(podeCancelar || (
+                        reagendamentoDestino &&
+                        futuro &&
+                        !campoFechado
+                      )) && (
+                        <OperacoesReagendamentoFixo
+                          reservaId={reserva.id}
+                          cliente={titulo}
+                          data={isoDia}
+                          horaInicio={reserva.hora_inicio}
+                          horaFim={reserva.hora_fim}
+                          valor={reserva.valor}
+                          hoje={isoHoje}
+                          espaco={espaco}
+                          busca={busca}
+                          reagendado={!!reagendamentoDestino}
+                        />
+                      )}
 
                       {podeCancelar && (
                         <details className="mt-4 border-t border-white/10 pt-3">
