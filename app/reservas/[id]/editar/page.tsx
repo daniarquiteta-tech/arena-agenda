@@ -36,6 +36,25 @@ const tiposValidos = [
 
 const formatoHora = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+async function verificarAcesso() {
+  const supabase = await createClient();
+
+  const { data: authData, error: authError } =
+    await supabase.auth.getClaims();
+
+  if (authError || !authData?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data: perfil, error: erroPerfil } =
+    await supabase.rpc("arena_perfil");
+
+  const administrador =
+    !erroPerfil && perfil === "administrador";
+
+  return { supabase, administrador };
+}
+
 function diaDaData(valor: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
     return null;
@@ -85,21 +104,17 @@ function voltarComErro(
     }
   }
 
-  redirect(
-    `/reservas/${id}/editar?${params.toString()}`
-  );
+  redirect(`/reservas/${id}/editar?${params.toString()}`);
 }
 
 async function atualizarReserva(formData: FormData) {
   "use server";
 
-  const supabase = await createClient();
+  const { supabase, administrador } =
+    await verificarAcesso();
 
-  const { data: authData, error: authError } =
-    await supabase.auth.getClaims();
-
-  if (authError || !authData?.claims) {
-    redirect("/auth/login");
+  if (!administrador) {
+    redirect("/agenda");
   }
 
   const id = Number(formData.get("id"));
@@ -247,13 +262,11 @@ async function atualizarReserva(formData: FormData) {
 async function cancelarReserva(formData: FormData) {
   "use server";
 
-  const supabase = await createClient();
+  const { supabase, administrador } =
+    await verificarAcesso();
 
-  const { data: authData, error: authError } =
-    await supabase.auth.getClaims();
-
-  if (authError || !authData?.claims) {
-    redirect("/auth/login");
+  if (!administrador) {
+    redirect("/agenda");
   }
 
   const id = Number(formData.get("id"));
@@ -290,13 +303,29 @@ async function FormularioEditarReserva({
   const { id } = await params;
   const query = await searchParams;
 
-  const supabase = await createClient();
+  const { supabase, administrador } =
+    await verificarAcesso();
 
-  const { data: authData, error: authError } =
-    await supabase.auth.getClaims();
+  if (!administrador) {
+    return (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
+        <h3 className="font-bold text-red-300">
+          Acesso restrito
+        </h3>
 
-  if (authError || !authData?.claims) {
-    redirect("/auth/login");
+        <p className="mt-3 text-sm text-white/60">
+          Somente administradores podem editar ou
+          cancelar reservas nesta página.
+        </p>
+
+        <Link
+          href="/agenda"
+          className="mt-5 inline-block text-sm font-semibold text-[#f47b20]"
+        >
+          ← Voltar para a agenda
+        </Link>
+      </div>
+    );
   }
 
   const reservaId = Number(id);
