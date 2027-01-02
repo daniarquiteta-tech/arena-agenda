@@ -73,12 +73,80 @@ function dataValida(data: string) {
   );
 }
 
-function urlRetorno(form: FormData, retorno: string) {
+function horaEmMinutos(hora: string): number | null {
+  if (!/^\d{2}:\d{2}$/.test(hora)) {
+    return null;
+  }
+
+  const [h, m] = hora.split(":").map(Number);
+
+  if (h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+
+  return h * 60 + m;
+}
+
+function calcularDuracao(
+  inicio: string,
+  fim: string
+): number | null {
+  const minutosInicio = horaEmMinutos(inicio);
+  const minutosFim = horaEmMinutos(fim);
+
+  if (minutosInicio === null || minutosFim === null) {
+    return null;
+  }
+
+  const fimNormalizado =
+    minutosFim === 0 ? 1440 : minutosFim;
+
+  const duracao = fimNormalizado - minutosInicio;
+
+  return duracao > 0 ? duracao : null;
+}
+
+function formatarHora(minutos: number) {
+  const normalizado = minutos % 1440;
+
+  const h = Math.floor(normalizado / 60);
+  const m = normalizado % 60;
+
+  return (
+    `${String(h).padStart(2, "0")}:` +
+    String(m).padStart(2, "0")
+  );
+}
+
+function formatarDuracao(minutos: number) {
+  const horas = Math.floor(minutos / 60);
+  const restante = minutos % 60;
+
+  if (horas === 0) {
+    return `${restante} min`;
+  }
+
+  if (restante === 0) {
+    return `${horas}h`;
+  }
+
+  return `${horas}h${String(restante).padStart(2, "0")}`;
+}
+
+function urlRetorno(
+  form: FormData,
+  retorno: string,
+  novaData?: string
+) {
   const query = new URLSearchParams();
 
-  const data = String(form.get("data_jogo") ?? "");
+  const data =
+    novaData ?? String(form.get("data_jogo") ?? "");
+
   const espaco = String(form.get("espaco") ?? "");
-  const busca = String(form.get("busca") ?? "").slice(0, 200);
+
+  const busca = String(form.get("busca") ?? "")
+    .slice(0, 200);
 
   if (dataValida(data)) {
     query.set("semana", data);
@@ -93,6 +161,7 @@ function urlRetorno(form: FormData, retorno: string) {
   }
 
   query.set("retorno_avulsa", retorno);
+
   return `/agenda?${query.toString()}`;
 }
 
@@ -112,7 +181,9 @@ async function receberSaldo(form: FormData) {
     valor <= 0 ||
     !formasPagamento.some((f) => f[0] === forma) ||
     !dataValida(data) ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(chave) ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      chave
+    ) ||
     form.get("confirmar") !== "sim"
   ) {
     redirect(urlRetorno(form, "invalido"));
@@ -154,11 +225,171 @@ async function receberSaldo(form: FormData) {
   redirect(urlRetorno(form, "saldo_pago"));
 }
 
+async function reagendarAvulsa(form: FormData) {
+  "use server";
+
+  const reserva = Number(form.get("reserva_id"));
+
+  const dataOriginal = String(
+    form.get("data_jogo") ?? ""
+  );
+
+  const inicioOriginal = String(
+    form.get("inicio_original") ?? ""
+  );
+
+  const fimOriginal = String(
+    form.get("fim_original") ?? ""
+  );
+
+  const novaData = String(
+    form.get("nova_data") ?? ""
+  );
+
+  const novoInicio = String(
+    form.get("novo_inicio") ?? ""
+  );
+
+  const duracao = calcularDuracao(
+    inicioOriginal,
+    fimOriginal
+  );
+
+  const minutosInicio = horaEmMinutos(novoInicio);
+
+  if (
+    !Number.isSafeInteger(reserva) ||
+    reserva <= 0 ||
+    !dataValida(dataOriginal) ||
+    !dataValida(novaData) ||
+    novaData < "2027-01-01" ||
+    novaData > "2100-12-31" ||
+    duracao === null ||
+    minutosInicio === null ||
+    form.get("confirmar") !== "sim"
+  ) {
+    redirect(urlRetorno(form, "invalido"));
+  }
+
+  const minutosFim = minutosInicio + duracao;
+
+  if (minutosFim > 1440) {
+    redirect(urlRetorno(form, "duracao_invalida"));
+  }
+
+  const novoFim = formatarHora(minutosFim);
+
+  if (
+    novaData === dataOriginal &&
+    novoInicio === inicioOriginal &&
+    novoFim === fimOriginal
+  ) {
+    redirect(urlRetorno(form, "mesmo_horario"));
+  }
+
+  const supabase = await createClient();
+
+  const { data: auth, error: erroAuth } =
+    await supabase.auth.getClaims();
+
+  if (erroAuth || !auth?.claims) {
+    redirect("/auth/login");
+  }
+
+  const { data: perfil, error: erroPerfil } =
+    await supabase.rpc("arena_perfil");
+
+  if (
+    erroPerfil ||
+    !["administrador", "funcionario"].includes(perfil)
+  ) {
+    redirect(urlRetorno(form, "acesso_restrito"));
+  }
+
+  const { data: resultado, error } =
+    await supabase.rpc(
+      "reservas_reagendar_avulsa",
+      {
+        p_reserva_id: reserva,
+
+        p_data_original: dataOriginal,
+
+        p_inicio_original: inicioOriginal,
+
+        p_fim_original: fimOriginal,
+
+        p_nova_data: novaData,
+
+        p_novo_inicio: novoInicio,
+
+        p_novo_fim: novoFim,
+
+        p_motivo:
+          String(form.get("motivo") ?? "")
+            .trim()
+            .slice(0, 500) || null,
+      }
+    );
+
+  if (error || resultado?.sucesso !== true) {
+    const mensagem = error?.message ?? "";
+
+    let retorno = "erro_reagendamento";
+
+    if (
+      mensagem.includes("horário está ocupado") ||
+      error?.code === "23P01"
+    ) {
+      retorno = "horario_ocupado";
+    } else if (
+      mensagem.includes("quatro horas") ||
+      mensagem.includes("prazo de reagendamento expirou")
+    ) {
+      retorno = "prazo_reagendamento";
+    } else if (
+      mensagem.includes("Esta reserva foi alterada")
+    ) {
+      retorno = "reserva_desatualizada";
+    } else if (
+      mensagem.includes("campo está fechado") ||
+      mensagem.includes("campo estará fechado")
+    ) {
+      retorno = "campo_fechado";
+    } else if (
+      mensagem.includes("domingos")
+    ) {
+      retorno = "domingo_indisponivel";
+    } else if (
+      mensagem.includes("horário passado")
+    ) {
+      retorno = "horario_passado";
+    } else if (
+      error?.code === "42501"
+    ) {
+      retorno = "acesso_restrito";
+    }
+
+    redirect(urlRetorno(form, retorno));
+  }
+
+  revalidatePath("/agenda");
+  revalidatePath("/agenda/horarios-livres");
+  revalidatePath("/financeiro");
+  revalidatePath("/financeiro/recebimentos");
+
+  redirect(
+    urlRetorno(form, "reagendada", novaData)
+  );
+}
+
 async function encerrarAvulsa(form: FormData) {
   "use server";
 
   const reserva = Number(form.get("reserva_id"));
-  const tipo = String(form.get("tipo_encerramento") ?? "");
+
+  const tipo = String(
+    form.get("tipo_encerramento") ?? ""
+  );
 
   if (
     !Number.isSafeInteger(reserva) ||
@@ -204,7 +435,9 @@ async function encerrarAvulsa(form: FormData) {
       "financeiro_encerrar_reserva_avulsa",
       {
         p_reserva_id: reserva,
+
         p_tipo_esperado: tipo,
+
         p_motivo:
           String(form.get("motivo") ?? "")
             .trim()
@@ -213,12 +446,16 @@ async function encerrarAvulsa(form: FormData) {
     );
 
   if (error || resultado?.sucesso !== true) {
-    redirect(urlRetorno(
-      form,
-      error?.message?.includes("condição de cancelamento mudou")
-        ? "condicao_mudou"
-        : "erro_encerramento"
-    ));
+    redirect(
+      urlRetorno(
+        form,
+        error?.message?.includes(
+          "condição de cancelamento mudou"
+        )
+          ? "condicao_mudou"
+          : "erro_encerramento"
+      )
+    );
   }
 
   revalidatePath("/agenda");
@@ -291,47 +528,128 @@ const mensagens: Record<
 > = {
   saldo_pago: {
     sucesso: true,
-    texto: "Saldo da reserva avulsa recebido com sucesso.",
+    texto:
+      "Saldo da reserva avulsa recebido com sucesso.",
   },
+
+  reagendada: {
+    sucesso: true,
+    texto:
+      "Jogo reagendado com sucesso! O horário anterior foi liberado e os valores recebidos foram preservados.",
+  },
+
   cancelada: {
     sucesso: true,
-    texto: "Reserva cancelada. Horário liberado e saldo restante dispensado.",
+    texto:
+      "Reserva cancelada. Horário liberado e saldo restante dispensado.",
   },
+
   falta_registrada: {
     sucesso: true,
-    texto: "Não comparecimento registrado. O sinal foi retido.",
+    texto:
+      "Não comparecimento registrado. O sinal foi retido.",
   },
+
   devolucao_pendente: {
     sucesso: true,
-    texto: "Reserva encerrada. Existe um valor pendente de devolução ao cliente. A devolução deverá ser realizada por um administrador.",
+    texto:
+      "Reserva encerrada. Existe um valor pendente de devolução ao cliente. A devolução deverá ser realizada por um administrador.",
   },
+
   devolvido: {
     sucesso: true,
-    texto: "Devolução registrada com sucesso.",
+    texto:
+      "Devolução registrada com sucesso.",
   },
+
   acesso_restrito: {
     sucesso: false,
-    texto: "Você não possui autorização para realizar esta operação.",
+    texto:
+      "Você não possui autorização para realizar esta operação.",
   },
+
   invalido: {
     sucesso: false,
-    texto: "Dados ou confirmação inválidos.",
+    texto:
+      "Dados ou confirmação inválidos.",
   },
+
   erro_saldo: {
     sucesso: false,
-    texto: "Não foi possível registrar o saldo. Confira os valores, a data e suas permissões.",
+    texto:
+      "Não foi possível registrar o saldo. Confira os valores, a data e suas permissões.",
   },
+
   erro_encerramento: {
     sucesso: false,
-    texto: "Não foi possível encerrar a reserva. Confira a situação e suas permissões.",
+    texto:
+      "Não foi possível encerrar a reserva. Confira a situação e suas permissões.",
   },
+
   condicao_mudou: {
     sucesso: false,
-    texto: "A condição de cancelamento mudou. Confira os dados novamente.",
+    texto:
+      "A condição de cancelamento mudou. Confira os dados novamente.",
   },
+
   erro_devolucao: {
     sucesso: false,
-    texto: "Não foi possível registrar a devolução. Solicite conferência financeira.",
+    texto:
+      "Não foi possível registrar a devolução. Solicite conferência financeira.",
+  },
+
+  erro_reagendamento: {
+    sucesso: false,
+    texto:
+      "Não foi possível reagendar o jogo. Confira os dados ou solicite auxílio à administração.",
+  },
+
+  horario_ocupado: {
+    sucesso: false,
+    texto:
+      "O novo horário está ocupado. Escolha outro horário disponível.",
+  },
+
+  prazo_reagendamento: {
+    sucesso: false,
+    texto:
+      "Reagendamentos exigem antecedência mínima de quatro horas. Procure a administração.",
+  },
+
+  reserva_desatualizada: {
+    sucesso: false,
+    texto:
+      "Esta reserva foi alterada. Atualize a agenda e tente novamente.",
+  },
+
+  campo_fechado: {
+    sucesso: false,
+    texto:
+      "O campo está fechado na data selecionada.",
+  },
+
+  domingo_indisponivel: {
+    sucesso: false,
+    texto:
+      "Não são permitidos reagendamentos aos domingos.",
+  },
+
+  horario_passado: {
+    sucesso: false,
+    texto:
+      "Selecione um horário futuro.",
+  },
+
+  duracao_invalida: {
+    sucesso: false,
+    texto:
+      "A duração do jogo ultrapassa a meia-noite. Selecione um horário inicial mais cedo.",
+  },
+
+  mesmo_horario: {
+    sucesso: false,
+    texto:
+      "Selecione uma nova data ou horário.",
   },
 };
 
@@ -342,7 +660,10 @@ export function MensagemAvulsa({
 }) {
   if (
     !retorno ||
-    !Object.prototype.hasOwnProperty.call(mensagens, retorno)
+    !Object.prototype.hasOwnProperty.call(
+      mensagens,
+      retorno
+    )
   ) {
     return null;
   }
@@ -379,21 +700,25 @@ function CamposAvulsa({
         name="reserva_id"
         value={avulsa.reserva_id}
       />
+
       <input
         type="hidden"
         name="cobranca_id"
         value={avulsa.cobranca_id}
       />
+
       <input
         type="hidden"
         name="data_jogo"
         value={avulsa.data_jogo}
       />
+
       <input
         type="hidden"
         name="espaco"
         value={espaco}
       />
+
       <input
         type="hidden"
         name="busca"
@@ -443,8 +768,9 @@ export function PainelAvulsa({
   const podeReceber =
     saldo > 0 &&
     avulsa.data_jogo <= hoje &&
-    ["pendente", "parcial", "atrasado"]
-      .includes(avulsa.status_financeiro);
+    ["pendente", "parcial", "atrasado"].includes(
+      avulsa.status_financeiro
+    );
 
   const agora = Date.now();
 
@@ -469,6 +795,19 @@ export function PainelAvulsa({
     Number.isFinite(inicio) &&
     agora < inicio;
 
+  const duracao = calcularDuracao(
+    avulsa.hora_inicio.slice(0, 5),
+    avulsa.hora_fim.slice(0, 5)
+  );
+
+  const podeReagendar =
+    Number.isFinite(inicio) &&
+    antecipado &&
+    duracao !== null &&
+    ["pendente", "parcial", "pago"].includes(
+      avulsa.status_financeiro
+    );
+
   const podeRegistrarFalta =
     administrador &&
     Number.isFinite(fim) &&
@@ -478,59 +817,77 @@ export function PainelAvulsa({
     <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
 
       <div className="flex flex-wrap items-center justify-between gap-2">
+
         <span className="text-sm font-semibold text-white/60">
           Financeiro da reserva
         </span>
 
-        <span className={`rounded-full px-3 py-1 text-xs font-bold ${
-          statusPago
-            ? "bg-green-500/10 text-green-400"
-            : statusAtrasado
-              ? "bg-red-500/10 text-red-400"
-              : "bg-yellow-500/10 text-yellow-400"
-        }`}>
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-bold ${
+            statusPago
+              ? "bg-green-500/10 text-green-400"
+              : statusAtrasado
+                ? "bg-red-500/10 text-red-400"
+                : "bg-yellow-500/10 text-yellow-400"
+          }`}
+        >
           {statusPago
             ? "Pago"
             : statusAtrasado
               ? "Saldo atrasado"
               : "Sinal recebido"}
         </span>
+
       </div>
 
       <div className="space-y-3 rounded-xl bg-black/20 p-4">
 
         <div className="flex justify-between gap-3 text-sm">
+
           <span className="text-white/50">
             Valor total
           </span>
-          <strong>{moeda(avulsa.valor)}</strong>
+
+          <strong>
+            {moeda(avulsa.valor)}
+          </strong>
+
         </div>
 
         <div className="flex justify-between gap-3 text-sm">
+
           <span className="text-white/50">
             Sinal recebido
           </span>
+
           <strong className="text-green-400">
             {moeda(avulsa.sinal)}
           </strong>
+
         </div>
 
         <div className="flex justify-between gap-3 text-sm">
+
           <span className="text-white/50">
             Total recebido
           </span>
+
           <strong className="text-green-400">
             {moeda(avulsa.recebido)}
           </strong>
+
         </div>
 
         <div className="flex justify-between gap-3 border-t border-white/10 pt-3">
+
           <span className="text-sm text-white/60">
             Saldo a receber
           </span>
+
           <strong className="text-lg text-[#f47b20]">
             {moeda(avulsa.saldo_pendente)}
           </strong>
+
         </div>
 
       </div>
@@ -548,7 +905,10 @@ export function PainelAvulsa({
             Registrar pagamento do saldo
           </summary>
 
-          <form action={receberSaldo} className="mt-4 space-y-4">
+          <form
+            action={receberSaldo}
+            className="mt-4 space-y-4"
+          >
 
             <CamposAvulsa
               avulsa={avulsa}
@@ -573,6 +933,7 @@ export function PainelAvulsa({
             </p>
 
             <label className="block text-sm text-white/60">
+
               Forma de pagamento
 
               <select
@@ -581,6 +942,7 @@ export function PainelAvulsa({
                 defaultValue=""
                 className={`mt-2 ${campoClasse}`}
               >
+
                 <option disabled value="">
                   Selecionar
                 </option>
@@ -590,11 +952,15 @@ export function PainelAvulsa({
                     {nome}
                   </option>
                 ))}
+
               </select>
+
             </label>
 
             {administrador ? (
+
               <label className="block text-sm text-white/60">
+
                 Data do recebimento
 
                 <input
@@ -606,16 +972,21 @@ export function PainelAvulsa({
                   required
                   className={`mt-2 ${campoClasse} [color-scheme:dark]`}
                 />
+
               </label>
+
             ) : (
+
               <input
                 type="hidden"
                 name="data_recebimento"
                 value={hoje}
               />
+
             )}
 
             <label className="block text-sm text-white/60">
+
               Observações (opcional)
 
               <textarea
@@ -624,9 +995,11 @@ export function PainelAvulsa({
                 rows={2}
                 className={`mt-2 ${campoClasse}`}
               />
+
             </label>
 
             <label className="flex items-start gap-2 text-sm text-white/70">
+
               <input
                 type="checkbox"
                 name="confirmar"
@@ -636,6 +1009,7 @@ export function PainelAvulsa({
               />
 
               Confirmo que recebi o saldo integral.
+
             </label>
 
             <button
@@ -650,6 +1024,173 @@ export function PainelAvulsa({
         </details>
       )}
 
+      {podeReagendar && duracao !== null && (
+        <details className="rounded-xl border border-[#f47b20]/30 bg-orange-500/5 p-3">
+
+          <summary className="cursor-pointer text-sm font-bold text-[#f47b20]">
+            Reagendar jogo
+          </summary>
+
+          <form
+            action={reagendarAvulsa}
+            className="mt-4 space-y-4"
+          >
+
+            <CamposAvulsa
+              avulsa={avulsa}
+              espaco={espaco}
+              busca={busca}
+            />
+
+            <input
+              type="hidden"
+              name="inicio_original"
+              value={avulsa.hora_inicio.slice(0, 5)}
+            />
+
+            <input
+              type="hidden"
+              name="fim_original"
+              value={avulsa.hora_fim.slice(0, 5)}
+            />
+
+            <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-4">
+
+              <p className="font-bold text-white">
+                {avulsa.cliente}
+              </p>
+
+              <p className="text-sm text-white/60">
+                Horário atual: {dataBR(avulsa.data_jogo)}
+                {" · "}
+                {avulsa.hora_inicio.slice(0, 5)}
+                {" – "}
+                {avulsa.hora_fim.slice(0, 5)}
+              </p>
+
+              <p className="text-sm text-white/60">
+
+                Duração do jogo:{" "}
+
+                <strong className="text-white">
+                  {formatarDuracao(duracao)}
+                </strong>
+
+              </p>
+
+              <p className="text-sm text-white/60">
+
+                Valor preservado:{" "}
+
+                <strong className="text-[#f47b20]">
+                  {moeda(avulsa.valor)}
+                </strong>
+
+              </p>
+
+              <p className="text-sm text-white/60">
+
+                Total já recebido:{" "}
+
+                <strong className="text-green-400">
+                  {moeda(avulsa.recebido)}
+                </strong>
+
+              </p>
+
+            </div>
+
+            <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-400">
+              Reagendamento permitido.
+              O valor contratado e os pagamentos
+              já recebidos serão preservados.
+            </div>
+
+            <label className="block text-sm text-white/60">
+
+              Nova data
+
+              <input
+                type="date"
+                name="nova_data"
+                min={hoje}
+                max="2100-12-31"
+                defaultValue={avulsa.data_jogo}
+                required
+                className={`mt-2 ${campoClasse} [color-scheme:dark]`}
+              />
+
+            </label>
+
+            <label className="block text-sm text-white/60">
+
+              Novo horário inicial
+
+              <input
+                type="time"
+                name="novo_inicio"
+                step={60}
+                required
+                className={`mt-2 ${campoClasse} [color-scheme:dark]`}
+              />
+
+            </label>
+
+            <p className="text-xs leading-relaxed text-white/50">
+              O horário final será calculado automaticamente
+              para manter a duração original de{" "}
+              {formatarDuracao(duracao)}.
+              A disponibilidade será verificada ao confirmar.
+            </p>
+
+            <label className="block text-sm text-white/60">
+
+              Motivo do reagendamento (opcional)
+
+              <textarea
+                name="motivo"
+                rows={2}
+                maxLength={500}
+                className={`mt-2 ${campoClasse}`}
+              />
+
+            </label>
+
+            <label className="flex items-start gap-2 text-sm text-white/70">
+
+              <input
+                type="checkbox"
+                name="confirmar"
+                value="sim"
+                required
+                className="mt-1 accent-[#f47b20]"
+              />
+
+              Confirmo a mudança do jogo para a nova data
+              e horário, com a liberação do horário anterior.
+
+            </label>
+
+            <button
+              type="submit"
+              className="w-full rounded-lg bg-[#f47b20] px-4 py-3 text-sm font-black text-black"
+            >
+              Confirmar reagendamento
+            </button>
+
+          </form>
+
+        </details>
+      )}
+
+      {podeCancelar && !antecipado && (
+        <p className="rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-3 text-xs text-yellow-400">
+          Prazo de reagendamento encerrado.
+          Alterações exigem antecedência mínima de quatro horas.
+          Procure a administração.
+        </p>
+      )}
+
       {podeCancelar && (
         <details className="rounded-xl border border-red-500/20 p-3">
 
@@ -657,7 +1198,10 @@ export function PainelAvulsa({
             Cancelar reserva avulsa
           </summary>
 
-          <form action={encerrarAvulsa} className="mt-4 space-y-3">
+          <form
+            action={encerrarAvulsa}
+            className="mt-4 space-y-3"
+          >
 
             <CamposAvulsa
               avulsa={avulsa}
@@ -676,20 +1220,25 @@ export function PainelAvulsa({
             />
 
             <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-400">
+
               {antecipado
                 ? "Cancelamento antecipado. O valor recebido ficará pendente de devolução."
                 : "Cancelamento tardio. O sinal será retido e o saldo dispensado. Eventuais valores excedentes ficarão pendentes de devolução."}
+
             </div>
 
             {!administrador && (
+
               <p className="text-xs text-white/60">
                 O cancelamento libera o horário na agenda.
                 Qualquer devolução de dinheiro deverá ser
                 encaminhada a um administrador.
               </p>
+
             )}
 
             <label className="block text-sm text-white/60">
+
               Motivo (opcional)
 
               <textarea
@@ -698,9 +1247,11 @@ export function PainelAvulsa({
                 maxLength={500}
                 className={`mt-2 ${campoClasse}`}
               />
+
             </label>
 
             <label className="flex items-start gap-2 text-sm text-white/70">
+
               <input
                 type="checkbox"
                 name="confirmar"
@@ -710,6 +1261,7 @@ export function PainelAvulsa({
               />
 
               Confirmo o cancelamento e suas condições financeiras.
+
             </label>
 
             <button
@@ -731,7 +1283,10 @@ export function PainelAvulsa({
             Registrar não comparecimento
           </summary>
 
-          <form action={encerrarAvulsa} className="mt-4 space-y-3">
+          <form
+            action={encerrarAvulsa}
+            className="mt-4 space-y-3"
+          >
 
             <CamposAvulsa
               avulsa={avulsa}
@@ -747,10 +1302,12 @@ export function PainelAvulsa({
 
             <p className="text-sm text-yellow-400">
               O sinal será retido. O saldo será dispensado.
-              Se houver pagamento excedente, será registrada uma devolução pendente.
+              Se houver pagamento excedente, será registrada
+              uma devolução pendente.
             </p>
 
             <label className="block text-sm text-white/60">
+
               Observações (opcional)
 
               <textarea
@@ -759,9 +1316,11 @@ export function PainelAvulsa({
                 maxLength={500}
                 className={`mt-2 ${campoClasse}`}
               />
+
             </label>
 
             <label className="flex items-start gap-2 text-sm text-white/70">
+
               <input
                 type="checkbox"
                 name="confirmar"
@@ -771,6 +1330,7 @@ export function PainelAvulsa({
               />
 
               Confirmo que o cliente não compareceu ao jogo.
+
             </label>
 
             <button
@@ -800,26 +1360,38 @@ export function HistoricoAvulsas({
   espaco: string;
   busca: string;
 }) {
+  if (espaco === "area") {
+    return null;
+  }
 
-  if (espaco === "area") return null;
-
-  const encerradas = avulsas.filter((a) =>
-    Boolean(a.tipo_encerramento) &&
-    normalizar(a.cliente).includes(normalizar(busca))
+  const encerradas = avulsas.filter(
+    (a) =>
+      Boolean(a.tipo_encerramento) &&
+      normalizar(a.cliente).includes(
+        normalizar(busca)
+      )
   );
 
-  if (!encerradas.length) return null;
+  if (!encerradas.length) {
+    return null;
+  }
 
   const tipos: Record<string, string> = {
-    cancelamento_antecipado: "Cancelamento antecipado",
-    cancelamento_tardio: "Cancelamento tardio",
-    nao_compareceu: "Não comparecimento",
+    cancelamento_antecipado:
+      "Cancelamento antecipado",
+
+    cancelamento_tardio:
+      "Cancelamento tardio",
+
+    nao_compareceu:
+      "Não comparecimento",
   };
 
   return (
     <section className="space-y-4">
 
       <div>
+
         <h2 className="text-2xl font-black">
           Avulsas encerradas
         </h2>
@@ -827,20 +1399,26 @@ export function HistoricoAvulsas({
         <p className="mt-2 text-sm text-white/50">
           Cancelamentos e não comparecimentos da semana.
         </p>
+
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
 
         {encerradas.map((avulsa) => (
+
           <div
             key={avulsa.cobranca_id}
             className="space-y-3 rounded-2xl border border-white/10 bg-[#151515] p-5"
           >
 
             <p className="text-xs font-semibold text-white/50">
-              {dataBR(avulsa.data_jogo)} ·{" "}
-              {avulsa.hora_inicio.slice(0, 5)} –{" "}
+
+              {dataBR(avulsa.data_jogo)}
+              {" · "}
+              {avulsa.hora_inicio.slice(0, 5)}
+              {" – "}
               {avulsa.hora_fim.slice(0, 5)}
+
             </p>
 
             <h3 className="text-lg font-bold">
@@ -848,8 +1426,10 @@ export function HistoricoAvulsas({
             </h3>
 
             <span className="inline-block rounded-full bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-400">
+
               {tipos[avulsa.tipo_encerramento ?? ""] ??
                 "Encerrada"}
+
             </span>
 
             {administrador && (
@@ -858,6 +1438,7 @@ export function HistoricoAvulsas({
                 <div className="space-y-2 border-t border-white/10 pt-3 text-sm">
 
                   <div className="flex justify-between gap-3">
+
                     <span className="text-white/50">
                       Valor retido
                     </span>
@@ -865,23 +1446,29 @@ export function HistoricoAvulsas({
                     <strong className="text-green-400">
                       {moeda(avulsa.valor_retido)}
                     </strong>
+
                   </div>
 
                   <div className="flex justify-between gap-3">
+
                     <span className="text-white/50">
+
                       {avulsa.devolucao_pendente
                         ? "Devolução pendente"
                         : "Valor devolvido"}
+
                     </span>
 
                     <strong className="text-[#f47b20]">
                       {moeda(avulsa.valor_devolver)}
                     </strong>
+
                   </div>
 
                 </div>
 
                 {avulsa.devolucao_pendente && (
+
                   <details className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-3">
 
                     <summary className="cursor-pointer text-sm font-bold text-yellow-400">
@@ -904,11 +1491,14 @@ export function HistoricoAvulsas({
                       </p>
 
                       <p className="text-xs text-white/60">
-                        Confirme somente após devolver efetivamente o dinheiro ao cliente.
-                        O aplicativo não realiza transferências bancárias.
+                        Confirme somente após devolver
+                        efetivamente o dinheiro ao cliente.
+                        O aplicativo não realiza transferências
+                        bancárias.
                       </p>
 
                       <label className="flex items-start gap-2 text-sm text-white/70">
+
                         <input
                           type="checkbox"
                           name="confirmar"
@@ -918,6 +1508,7 @@ export function HistoricoAvulsas({
                         />
 
                         Confirmo que devolvi o valor integral ao cliente.
+
                       </label>
 
                       <button
@@ -930,12 +1521,14 @@ export function HistoricoAvulsas({
                     </form>
 
                   </details>
+
                 )}
 
               </>
             )}
 
           </div>
+
         ))}
 
       </div>
